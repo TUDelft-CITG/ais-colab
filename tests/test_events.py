@@ -58,6 +58,8 @@ def test_detect_line_crossings():
 
     assert down['MMSI'] == '111'
     assert down['PassageId'] == 'test-line-1'
+    assert abs(down['loc_fraction'] - 0.5) < 1e-6
+    assert down['speed_mps'] == 5.0
     assert abs(down['event_time'] - pd.Timestamp('2026-06-14 12:05:00')) < pd.Timedelta(seconds=1)
     assert len(down.geometry.geoms) == 1
     assert abs(down.geometry.geoms[0].y - 0.05) < 1e-6

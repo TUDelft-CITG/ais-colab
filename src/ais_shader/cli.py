@@ -458,7 +458,11 @@ def compute(input_file, output_file, vessel_id_col, time_col, x_col, y_col, sche
         
     try:
         logger.info(f"Reading input from {input_file}...")
-        read_kwargs = {}
+        read_kwargs = {
+            "gather_spatial_partitions": False,
+            "calculate_divisions": False,
+            "split_row_groups": 250,
+        }
         partitioning = detect_hive_partitioning(Path(input_file))
         if partitioning is not None:
             read_kwargs["dataset"] = {"partitioning": partitioning}
