@@ -128,6 +128,7 @@ def test_trajectorize_dataframe():
             stop_duration_min=15.0,
             stop_radius_m=2000.0,      # Huge stop radius to trigger stops easily
             shuffle_backend='tasks',
+            n_partitions=4,
             partition_method='vessel'
         )
         
