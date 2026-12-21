@@ -234,6 +234,74 @@ def apply_halo(
         
     return curr_df
 
+
+def _partition_bbox(df: pd.DataFrame, x_col: str, y_col: str, time_col: str):
+    """Return lightweight (x_min, x_max, y_min, y_max, t_min, t_max) tuple for a partition."""
+    if df is None or df.empty:
+        return None
+    return (
+        float(df[x_col].min()),
+        float(df[x_col].max()),
+        float(df[y_col].min()),
+        float(df[y_col].max()),
+        df[time_col].min(),
+        df[time_col].max(),
+    )
+
+
+def _extract_halo_slice(
+    neighbor_df: pd.DataFrame,
+    x_min: float,
+    x_max: float,
+    y_min: float,
+    y_max: float,
+    t_min,
+    t_max,
+    x_col: str,
+    y_col: str,
+    time_col: str,
+) -> pd.DataFrame | None:
+    """Extract only rows from neighbor_df falling inside an expanded 3D bounding box."""
+    if neighbor_df is None or neighbor_df.empty:
+        return None
+    mask = (
+        (neighbor_df[time_col] >= t_min)
+        & (neighbor_df[time_col] <= t_max)
+        & (neighbor_df[x_col] >= x_min)
+        & (neighbor_df[x_col] <= x_max)
+        & (neighbor_df[y_col] >= y_min)
+        & (neighbor_df[y_col] <= y_max)
+    )
+    sliced = neighbor_df.loc[mask]
+    if sliced.empty:
+        return None
+    sliced = sliced.copy()
+    sliced['_is_halo'] = True
+    return sliced
+
+
+def _merge_halo_slices(
+    curr_df: pd.DataFrame,
+    halo_slices: list[pd.DataFrame | None],
+    vessel_id_col: str,
+    time_col: str,
+) -> pd.DataFrame:
+    """Combine a partition with pre-filtered halo slices from all 2D/temporal neighbor partitions."""
+    if curr_df is None or curr_df.empty:
+        if curr_df is not None and '_is_halo' not in curr_df.columns:
+            curr_df = curr_df.copy()
+            curr_df['_is_halo'] = pd.Series(dtype='bool')
+        return curr_df
+    curr_df = curr_df.copy()
+    curr_df['_is_halo'] = False
+    valid = [s for s in halo_slices if s is not None and not s.empty]
+    if not valid:
+        return curr_df
+    combined = pd.concat([curr_df] + valid, ignore_index=True)
+    combined = combined.drop_duplicates(subset=[vessel_id_col, time_col], keep='first')
+    return combined
+
+
 _WGS84_GEOD = Geod(ellps="WGS84")
 
 DEFAULT_OUTLIER_V_MAX = 50.0  # m/s
@@ -284,6 +352,13 @@ def filter_speed_outliers(lon: np.ndarray, lat: np.ndarray, t_seconds: np.ndarra
             break
         keep[idx[1:][bad]] = False
     return keep
+
+def _format_trip_ids(vessel_ids: pd.Series, trip_starts: pd.Series) -> pd.Series:
+    """Build globally unique, partition-independent trip IDs from vessel ID and trip start UTC epoch seconds."""
+    ts = pd.to_datetime(trip_starts, utc=True)
+    epoch_s = ((ts - pd.Timestamp("1970-01-01", tz="UTC")) // pd.Timedelta("1s")).astype("Int64")
+    return vessel_ids.astype(str) + "_" + epoch_s.astype(str)
+
 
 def process_single_vessel_partition(
     df: pd.DataFrame,
@@ -346,7 +421,7 @@ def process_single_vessel_partition(
         if len(v_df) < 2:
             v_df['time_diff_s'] = np.nan
             v_df['rolling_area_m2'] = 0.0
-            v_df['trip_id'] = v_df[vessel_id_col].astype(str) + "_1"
+            v_df['trip_id'] = _format_trip_ids(v_df[vessel_id_col], v_df[time_col])
             v_df['speed_mps'] = np.nan
             v_df['acceleration_mps2'] = np.nan
             v_df['turn_rate_from_cog'] = np.nan
@@ -383,7 +458,8 @@ def process_single_vessel_partition(
         is_new_trip = is_new_trip_by_gap | starts_moving_after_stop
         trip_segment = is_new_trip.astype(int).cumsum()
         
-        v_df['trip_id'] = v_df[vessel_id_col].astype(str) + '_' + trip_segment.astype(str)
+        trip_starts = v_df.groupby(trip_segment, observed=True)[time_col].transform('first')
+        v_df['trip_id'] = _format_trip_ids(v_df[vessel_id_col], trip_starts)
         
         # 4. Behavioral Feature Calculation (grouped locally by trip_id)
         processed_trips = []
@@ -622,36 +698,71 @@ def _trajectorize_spatiotemporal(
             divisions = list(np.linspace(h_min, h_max, n_partitions + 1))
             
     logger.info(f"Setting index to 'hilbert_index' using estimated divisions...")
-    ddf_sorted = ddf_hilbert.set_index('hilbert_index', divisions=divisions, shuffle=shuffle_backend)
+    ddf_sorted = ddf_hilbert.set_index('hilbert_index', divisions=divisions, shuffle_method=shuffle_backend)
     
-    # 4. Construct delayed boundary halos (Overlap/Lookback)
-    logger.info("Constructing overlapping boundaries/halos...")
+    # 4. Construct bbox-aware 2D+temporal boundary halos (all overlapping neighbors, not just 1D Hilbert i-1/i+1)
+    logger.info("Constructing 2D+temporal overlapping boundaries/halos...")
     parts = ddf_sorted.to_delayed()
-    new_parts = []
     n_delayed = len(parts)
-    
-    # Determine spatial halo unit
+
+    # Persist shuffled partitions so bbox extraction and halo slicing do not re-run the shuffle
+    parts = list(dask.persist(*parts))
+
     from pyproj import CRS
     crs_obj = CRS(input_crs)
+    spatial_halo_m = max(stop_radius_m, gap_threshold_hours * 3600.0 * 5.0)
     if crs_obj.is_geographic:
-        spatial_halo_coord = stop_radius_m / 111320.0
+        halo_y = spatial_halo_m / 111320.0
+        lat_mid = 0.5 * (float(y_min) + float(y_max))
+        halo_x = halo_y / max(float(np.cos(np.radians(lat_mid))), 0.1)
     else:
-        spatial_halo_coord = stop_radius_m
-        
+        halo_x = spatial_halo_m
+        halo_y = spatial_halo_m
+
+    lookback_minutes = max(stop_duration_min, gap_threshold_hours * 60.0)
+    dt = pd.Timedelta(minutes=lookback_minutes)
+
+    bboxes = dask.compute(*[
+        dask.delayed(_partition_bbox)(p, x_col, y_col, time_col)
+        for p in parts
+    ])
+
+    new_parts = []
+    total_edges = 0
     for i in range(n_delayed):
-        prev_part = parts[i - 1] if i > 0 else None
-        curr_part = parts[i]
-        next_part = parts[i + 1] if i < n_delayed - 1 else None
-        
-        new_part = dask.delayed(apply_halo)(
-            curr_part, prev_part, next_part,
-            x_col=x_col, y_col=y_col, time_col=time_col,
-            vessel_id_col=vessel_id_col,
-            spatial_halo_coord=spatial_halo_coord,
-            stop_duration_min=stop_duration_min,
-            gap_threshold_hours=gap_threshold_hours
-        )
-        new_parts.append(new_part)
+        bb_i = bboxes[i]
+        if bb_i is None:
+            new_parts.append(dask.delayed(_merge_halo_slices)(parts[i], [], vessel_id_col, time_col))
+            continue
+        xi_min, xi_max, yi_min, yi_max, ti_min, ti_max = bb_i
+        ex_xmin, ex_xmax = xi_min - halo_x, xi_max + halo_x
+        ex_ymin, ex_ymax = yi_min - halo_y, yi_max + halo_y
+        ex_tmin, ex_tmax = ti_min - dt, ti_max + dt
+
+        slices = []
+        for j in range(n_delayed):
+            if j == i or bboxes[j] is None:
+                continue
+            xj_min, xj_max, yj_min, yj_max, tj_min, tj_max = bboxes[j]
+            if (
+                xj_max >= ex_xmin and xj_min <= ex_xmax
+                and yj_max >= ex_ymin and yj_min <= ex_ymax
+                and tj_max >= ex_tmin and tj_min <= ex_tmax
+            ):
+                slices.append(
+                    dask.delayed(_extract_halo_slice)(
+                        parts[j],
+                        ex_xmin, ex_xmax, ex_ymin, ex_ymax, ex_tmin, ex_tmax,
+                        x_col, y_col, time_col,
+                    )
+                )
+        total_edges += len(slices)
+        new_parts.append(dask.delayed(_merge_halo_slices)(parts[i], slices, vessel_id_col, time_col))
+
+    logger.info(
+        f"2D+temporal halo graph: {n_delayed} partitions, {total_edges} neighbor edges "
+        f"(avg {total_edges / max(n_delayed, 1):.1f}/partition, halo_m={spatial_halo_m:.0f}m, dt={lookback_minutes:.0f}m)"
+    )
         
     meta_halo = ddf_sorted._meta.copy()
     meta_halo['_is_halo'] = pd.Series(dtype='bool')
@@ -722,7 +833,7 @@ def _trajectorize_vessel_shuffle(
         ddf = ddf.repartition(npartitions=n_partitions)
 
     # Shuffle so same vessel IDs are guaranteed to be in the same partition
-    ddf_shuffled = ddf.shuffle(on=vessel_id_col, shuffle=shuffle_backend)
+    ddf_shuffled = ddf.shuffle(on=vessel_id_col, shuffle_method=shuffle_backend)
     
     logger.info("Applying partition-wise stop detection, segmentation, and feature engineering...")
     result = ddf_shuffled.map_partitions(
