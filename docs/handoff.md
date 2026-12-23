@@ -77,12 +77,6 @@
 
 ## 2. Environment & Tooling
 
-### Snellius Module Environment
-To build and execute CGAL C++ extensions, load the following modules:
-```bash
-module load 2025 CGAL/6.0.1-GCCcore-14.2.0 Boost/1.88.0-GCC-14.2.0 GMP/6.3.0-GCCcore-14.2.0 MPFR/4.2.2-GCCcore-14.2.0
-```
-
 ### Python Virtual Environment
 Always invoke scripts and tools using `uv run`:
 ```bash

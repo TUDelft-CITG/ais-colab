@@ -1,12 +1,8 @@
 FROM mcr.microsoft.com/devcontainers/python:3.13
 
-# Install system dependencies for CGAL C++ extensions and geospatial libraries
+# Install system dependencies for the compiled extension and geospatial libraries
 RUN apt-get update && apt-get install -y --no-install-recommends \
     build-essential \
-    libcgal-dev \
-    libboost-dev \
-    libgmp-dev \
-    libmpfr-dev \
     libgdal-dev \
     gdal-bin \
     libgeos-dev \

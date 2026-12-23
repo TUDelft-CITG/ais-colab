@@ -2,7 +2,7 @@
 
 A scalable Python pipeline to visualize AIS vessel tracks from large Parquet datasets (e.g., 11GB) as tiled, high-quality maps.
 
-![AIS Vessel Tracks Visualization](docs/images/overview.png)
+![AIS Vessel Tracks Visualization](https://raw.githubusercontent.com/TUDelft-CITG/ais-colab/main/docs/images/overview.png)
 
 ## Features
 
@@ -14,7 +14,7 @@ A scalable Python pipeline to visualize AIS vessel tracks from large Parquet dat
 - **Dual Formats**: Exports both **PNG** (for display) and **Cloud Optimized GeoTIFF (COG)** (for analysis).
 - **Anti-Aliasing**: Renders tracks as smooth lines (`LineString`) with anti-aliasing.
 - **Configurable**: All settings (bbox, zoom, palette) are defined in `config.toml`.
-- **Dynamic AEQD Local Projection**: During stop-detection and trajectorization, the pipeline inspects the dataset's CRS. If geographic coordinates (e.g. degrees in `EPSG:4326`) are provided, it dynamically projects them to a local **Azimuthal Equidistant (AEQD)** projection centered on the first ping of each track. This guarantees exact local distance (meters) and area (square meters) math for C++ CGAL rolling convex hull and flat-earth Shoelace calculations without handcoded approximations.
+- **Dynamic AEQD Local Projection**: During stop-detection and trajectorization, the pipeline inspects the dataset's CRS. If geographic coordinates (e.g. degrees in `EPSG:4326`) are provided, it dynamically projects them to a local **Azimuthal Equidistant (AEQD)** projection centered on the first ping of each track. This guarantees exact local distance (meters) and area (square meters) math for rolling convex hull and flat-earth Shoelace calculations without handcoded approximations.
 
 
 ## Visuals
@@ -22,19 +22,19 @@ A scalable Python pipeline to visualize AIS vessel tracks from large Parquet dat
 ### Map Details
 High-resolution, anti-aliased renderings showing vessel track density with sharp contrast at all zoom levels.
 
-![Map Detail 1](docs/images/map_detail_1.png)
-![Map Detail 2](docs/images/map_detail_2.png)
-![Map Detail 3](docs/images/map_detail_3.png)
+![Map Detail 1](https://raw.githubusercontent.com/TUDelft-CITG/ais-colab/main/docs/images/map_detail_1.png)
+![Map Detail 2](https://raw.githubusercontent.com/TUDelft-CITG/ais-colab/main/docs/images/map_detail_2.png)
+![Map Detail 3](https://raw.githubusercontent.com/TUDelft-CITG/ais-colab/main/docs/images/map_detail_3.png)
 
 ### Lateral Crossing Profiles
 Normalized lateral crossing speed/frequency profiles calculated across passage lines using lateral profile binning.
 
-![Lateral Crossing Profiles](docs/images/profiles.png)
+![Lateral Crossing Profiles](https://raw.githubusercontent.com/TUDelft-CITG/ais-colab/main/docs/images/profiles.png)
 
 ### Dutch Inland Encounter Detection (Amsterdam-Rijnkanaal)
 Vessel encounters, dynamic CPA connecting lines, and trajectory vectors along Dutch inland waterways (EURIS AIS live crawl and Rijkswaterstaat FIS fairway centerline) visualized in QGIS with embedded GeoPackage layer styles.
 
-![Dutch Inland Vessel Encounters](docs/images/dutch_inland_encounters.png)
+![Dutch Inland Vessel Encounters](https://raw.githubusercontent.com/TUDelft-CITG/ais-colab/main/docs/images/dutch_inland_encounters.png)
 
 ### Spatio-Temporal Partitioning (Space-First Hilbert Indexing)
 We partition the space-time $(x, y, t)$ coordinates using a **Spatially-Dominant (Space-First) Space-Time index**:
@@ -44,7 +44,7 @@ We partition the space-time $(x, y, t)$ coordinates using a **Spatially-Dominant
    This ensures that sorting by this index groups points primarily by spatial region, and secondarily chronologically by time.
 3. **Dynamic Splitting**: Quantile-based partition slicing guarantees that sparse regions (like the open ocean) span the full month, while highly active ports (like NYC) are cleanly split by date to prevent worker memory (OOM) issues during Dask processing. This lowers peak memory usage by **32%** during trajectorization.
 
-![Spatio-Temporal Hilbert spaces projection of US Coastline](docs/images/us_hilbert_spaces.png)
+![Spatio-Temporal Hilbert spaces projection of US Coastline](https://raw.githubusercontent.com/TUDelft-CITG/ais-colab/main/docs/images/us_hilbert_spaces.png)
 
 ### Colormaps
 Custom transparent colormaps used for visualization. Any matplotlib or crameri colormap can be used.
@@ -53,7 +53,7 @@ Custom transparent colormaps used for visualization. Any matplotlib or crameri c
 
 | Crameri Oslo (L=20%) | Brown / Gold |
 |---|---|
-| ![Colormap 1](docs/images/colormap_1.png) | ![Colormap 2](docs/images/colormap_2.png) |
+| ![Colormap 1](https://raw.githubusercontent.com/TUDelft-CITG/ais-colab/main/docs/images/colormap_1.png) | ![Colormap 2](https://raw.githubusercontent.com/TUDelft-CITG/ais-colab/main/docs/images/colormap_2.png) |
 
 ## Troubleshooting Data
 
@@ -64,23 +64,26 @@ zip -FF AISVesselTracks2024.zip --out AISVesselTracks2024-fixed.zip
 
 ## Installation
 
+```bash
+pip install ais-colab
+```
+
+Wheels are provided for Linux, macOS and Windows on Python 3.12 to 3.14. The
+released datashader (0.19.1) still draws antialiased lines direction-dependently
+and can leave seams between tiles. To render maps before the next datashader
+release, install its main branch as well:
+
+```bash
+pip install "datashader @ git+https://github.com/holoviz/datashader@main"
+```
+
+### Development
+
 This project uses `uv` for dependency management.
 
 ### System Prerequisites
-To build the compiled CGAL C++ convex hull extension, you need development libraries for **CGAL, Boost, GMP, and MPFR** installed on your system:
-
-* **Ubuntu / Debian**:
-  ```bash
-  sudo apt-get install libcgal-dev libboost-dev libgmp-dev libmpfr-dev
-  ```
-* **macOS** (using Homebrew):
-  ```bash
-  brew install cgal boost gmp mpfr
-  ```
-* **Snellius (HPC)**:
-  ```bash
-  module load 2025 CGAL Boost GMP MPFR
-  ```
+Building from source needs a C compiler (on Debian or Ubuntu: `build-essential`)
+for the small convex hull extension. No other system libraries are needed.
 
 ### Build & Install & Running tests
 To run the tests you need to have 7z command line tool installed on your system
@@ -94,7 +97,7 @@ To run the tests you need to have 7z command line tool installed on your system
   brew install p7zip
   ```
 
-Install the dependencies and compile the C++ extension in editable mode:
+Install the dependencies and compile the extension in editable mode:
 ```bash
 # Install the exact dependency set recorded in uv.lock
 uv sync --locked
@@ -111,7 +114,7 @@ Both flags matter:
 
 * `uv sync --locked` installs exactly what `uv.lock` records and **fails** if the
   lock is stale, rather than quietly re-resolving. `uv sync` on its own already
-  installs this project in editable mode and compiles the CGAL extension, because
+  installs this project in editable mode and compiles the extension, because
   `pyproject.toml` sets `[tool.uv] package = true`.
 * `uv pip install -e . --no-deps` shows that the repository is pip-installable.
   The `--no-deps` is not decoration. `uv pip install` resolves from
@@ -223,7 +226,7 @@ colormap = "oslo"
 - If `line_width = 1` (default for aesthetics), the output GeoTIFFs contain **anti-aliased coverage values** (typically 0.0 to 1.0 per pixel).
 - If `line_width = 0`, the output GeoTIFFs contain **raw integer counts** of vessel tracks passing through each pixel. Use this for analysis.
 
-For a detailed analysis of aliasing, saturation, and mass conservation, see [Line Width Analysis](docs/linewidth_analysis.md).
+For a detailed analysis of aliasing, saturation, and mass conservation, see [Line Width Analysis](https://github.com/TUDelft-CITG/ais-colab/blob/main/docs/linewidth_analysis.md).
 
 ### Recommendation for Analysis vs. Visualization
 
@@ -299,13 +302,13 @@ To view the raw data or high-resolution exports:
     To use them: Right-click the layer -> Properties -> Symbology -> Style -> Load Style...
 
 ## Documentation
-- [Architecture & Design](docs/architecture.md): Details on the technology stack, partitioning strategy, and known issues.
-- [Behavioral UMAP & Anomaly Detection](docs/behavior_umap.md): Multi-step 10-minute behavioral window extraction, UMAP 0.6+, `fast-hdbscan`/joblib/Dask scaling, precomputed KNN, and time-dependent `AlignedUMAP`.
-- [Inland Vessel Encounter Methodology](docs/encounter_methodology.md): Spatio-temporal encounter detection, stationary ship handling, Frenet-Serret fairway coordinate kinematics, and dynamic time series playback.
-- [Passage Line Crossing Methodology](docs/crossing_methodology.md): Passage gate intersections, lateral bin profiles, and crossing velocities.
-- [Design System](docs/design/README.md): Colour tokens (density ramps, vessel groups, encounter types, map features) and typography for maps, figures and dashboards; machine-readable in `docs/design/tokens.json`.
+- [Architecture & Design](https://github.com/TUDelft-CITG/ais-colab/blob/main/docs/architecture.md): Details on the technology stack, partitioning strategy, and known issues.
+- [Behavioral UMAP & Anomaly Detection](https://github.com/TUDelft-CITG/ais-colab/blob/main/docs/behavior_umap.md): Multi-step 10-minute behavioral window extraction, UMAP 0.6+, `fast-hdbscan`/joblib/Dask scaling, precomputed KNN, and time-dependent `AlignedUMAP`.
+- [Inland Vessel Encounter Methodology](https://github.com/TUDelft-CITG/ais-colab/blob/main/docs/encounter_methodology.md): Spatio-temporal encounter detection, stationary ship handling, Frenet-Serret fairway coordinate kinematics, and dynamic time series playback.
+- [Passage Line Crossing Methodology](https://github.com/TUDelft-CITG/ais-colab/blob/main/docs/crossing_methodology.md): Passage gate intersections, lateral bin profiles, and crossing velocities.
+- [Design System](https://github.com/TUDelft-CITG/ais-colab/blob/main/docs/design/README.md): Colour tokens (density ramps, vessel groups, encounter types, map features) and typography for maps, figures and dashboards; machine-readable in `docs/design/tokens.json`.
 - **Pipeline Schematic**:
-  ![Pipeline Schematic](docs/pipeline.svg)
+  ![Pipeline Schematic](https://raw.githubusercontent.com/TUDelft-CITG/ais-colab/main/docs/pipeline.svg)
 
 ## Pipeline Overview
 
