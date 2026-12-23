@@ -7,7 +7,7 @@ import shapely
 import numpy as np
 from dask.distributed import performance_report
 
-from ais_shader.crossings import (
+from ais_colab.crossings import (
     N_LOC_BINS,
     add_line_direction_vectors,
     bin_segment_geometry,
@@ -15,9 +15,9 @@ from ais_shader.crossings import (
     crossing_points_and_fractions,
     fraction_along,
 )
-from ais_shader.dask_utils import get_dask_client
-from ais_shader.preprocessing import SOG_CAP_KNOTS
-from ais_shader.vector_io import read_vector, to_lonlat_crs, to_metric_crs, write_vector
+from ais_colab.dask_utils import get_dask_client
+from ais_colab.preprocessing import SOG_CAP_KNOTS
+from ais_colab.vector_io import read_vector, to_lonlat_crs, to_metric_crs, write_vector
 
 logger = logging.getLogger(__name__)
 

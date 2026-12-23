@@ -140,7 +140,7 @@ def write_las(
     header = bytearray(header_size)
     struct.pack_into("<4sHH", header, 0, b"LASF", 0, 0)
     struct.pack_into("<BB", header, 24, 1, 2)  # Version 1.2
-    struct.pack_into("<32s32s", header, 26, b"ais-shader", b"ais-shader pointcloud")
+    struct.pack_into("<32s32s", header, 26, b"ais-colab", b"ais-colab pointcloud")
     struct.pack_into("<HH", header, 90, 1, 2025)
     struct.pack_into("<HI", header, 94, header_size, header_size)
     struct.pack_into("<IBHI", header, 100, 0, 2, record_length, n_points)

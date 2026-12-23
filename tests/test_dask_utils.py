@@ -1,6 +1,6 @@
 import pytest
 
-from ais_shader import dask_utils
+from ais_colab import dask_utils
 
 
 class FakeCluster:

@@ -1,4 +1,4 @@
-"""Shared Dask client/cluster helpers for ais-shader."""
+"""Shared Dask client/cluster helpers for ais-colab."""
 
 import logging
 import os
@@ -38,7 +38,7 @@ def get_dask_client(
         except ImportError as exc:
             raise ImportError(
                 "dask-jobqueue is required for cluster_type='slurm'. "
-                "Install it with `pip install ais-shader[slurm]` or `uv sync --extra slurm`."
+                "Install it with `pip install ais-colab[slurm]` or `uv sync --extra slurm`."
             ) from exc
 
         os.makedirs("logs/dask_slurm", exist_ok=True)
