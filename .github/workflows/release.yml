@@ -4,22 +4,24 @@ on:
   release:
     types: [published]
   workflow_dispatch:
+  # One wheel and the sdist on a pull request, every platform on a release
   pull_request:
-    paths: [pyproject.toml, setup.py, "src/**/*.pyx", .github/workflows/release.yml]
 
 jobs:
   wheels:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, ubuntu-24.04-arm, macos-15-intel, macos-latest, windows-latest]
+        os: ${{ fromJSON(github.event_name == 'pull_request'
+          && '["ubuntu-latest"]'
+          || '["ubuntu-latest", "ubuntu-24.04-arm", "macos-15-intel", "macos-latest", "windows-latest"]') }}
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
 
       - uses: pypa/cibuildwheel@v3.2
         env:
-          CIBW_BUILD: cp312-* cp313-* cp314-*
+          CIBW_BUILD: ${{ github.event_name == 'pull_request' && 'cp313-*' || 'cp312-* cp313-* cp314-*' }}
           # numba has no Intel Mac wheels for Python 3.14
           CIBW_SKIP: "*-musllinux* *t-* cp314-macosx_x86_64"
           CIBW_ARCHS: native
