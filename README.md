@@ -68,7 +68,8 @@ zip -FF AISVesselTracks2024.zip --out AISVesselTracks2024-fixed.zip
 pip install ais-colab
 ```
 
-Wheels are provided for Linux, macOS and Windows on Python 3.12 to 3.14. The
+Wheels are provided for Linux, macOS and Windows on Python 3.12 to 3.14 (on
+Intel Macs 3.12 and 3.13). The
 released datashader (0.19.1) still draws antialiased lines direction-dependently
 and can leave seams between tiles. To render maps before the next datashader
 release, install its main branch as well:
