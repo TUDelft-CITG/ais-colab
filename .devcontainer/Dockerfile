@@ -13,6 +13,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     libproj-dev \
     git \
     curl \
+    p7zip-full \
     && rm -rf /var/lib/apt/lists/*
 
 # Install uv using the official image
