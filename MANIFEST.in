@@ -1,0 +1,3 @@
+# Ship the Cython source, not the C generated from it
+recursive-include src *.pyx
+global-exclude *.c

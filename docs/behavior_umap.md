@@ -9,7 +9,7 @@ Based on methodology by Jessica van den Heuvel (MSc Thesis, TU Delft, 2024), Van
 Each step fails fast if required upstream columns are missing—no implicit fallback is performed:
 
 1. **Trajectory kinematics (`ais-colab trajectory compute`)**
-   Computes per-ping `acceleration_mps2`, `turn_rate_from_cog`, and CGAL `rolling_area_m2` on **trajectorized point data** (not whole-trip `to-linestring` geometries).
+   Computes per-ping `acceleration_mps2`, `turn_rate_from_cog`, and `rolling_area_m2` on **trajectorized point data** (not whole-trip `to-linestring` geometries).
 2. **Behavioral time windows (`ais-colab behavior extract-windows`)**
    Aggregates trajectorized points per vessel into 10-minute windows (`window_10m`) with 16 standardized motion and shape features (`sog_*`, `rot_*`, `accel_mean`, `drift_angle_*`, `length_to_beam`, `tortuosity`, `log_rolling_area`, `in_anchorage_area`).
 3. **Optional KNN precomputation (`ais-colab behavior compute-knn`)**

@@ -8,7 +8,7 @@ USER_NAME=${USER:-fbaart}
 DATA_DIR="/scratch-shared/${USER_NAME}/data/rws"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
-VESSEL_CODES="$REPO_DIR/resources/vessel_groups.json"
+VESSEL_CODES="$REPO_DIR/src/ais_colab/data/vessel_groups.json"
 
 echo "==> Generating track linestrings from trajectorized points..."
 if [ -f "$VESSEL_CODES" ]; then

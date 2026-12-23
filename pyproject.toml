@@ -1,9 +1,18 @@
 [project]
 name = "ais-colab"
-version = "0.5.1"
-description = "Add your description here"
+version = "0.7.0"
+description = "Process AIS vessel tracks into maps, trajectories and encounter events with Dask and Datashader"
 readme = "README.md"
-requires-python = ">=3.13"
+license = "MIT"
+license-files = ["LICENSE"]
+keywords = ["ais", "vessel tracks", "dask", "datashader", "geospatial"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "Programming Language :: Python :: 3",
+    "Topic :: Scientific/Engineering :: GIS",
+]
+requires-python = ">=3.12"
 dependencies = [
     "bokeh>=3.8.1",
     "click>=8.3.1",
@@ -33,21 +42,26 @@ dependencies = [
     "fast-hdbscan>=0.3.4",
     "matplotlib>=3.9.0",
     "websockets>=13.0.0",
+    # The last releases with wheels for Intel Macs; newer ones would be compiled there.
+    "numba<0.63; sys_platform == 'darwin' and platform_machine == 'x86_64'",
+    "llvmlite<0.46; sys_platform == 'darwin' and platform_machine == 'x86_64'",
+    "cryptography<49; sys_platform == 'darwin' and platform_machine == 'x86_64'",
 ]
 
 [project.optional-dependencies]
-cgal = [
-    "pybind11>=3.0.4",
-]
 slurm = [
     "dask-jobqueue>=0.9.0",
 ]
+
+[project.urls]
+Repository = "https://github.com/TUDelft-CITG/ais-colab"
+Issues = "https://github.com/TUDelft-CITG/ais-colab/issues"
 
 [project.scripts]
 ais-colab = "ais_colab.cli:cli"
 
 [build-system]
-requires = ["setuptools>=61.0.0", "pybind11>=2.10.0"]
+requires = ["setuptools>=77", "cython>=3.0"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
@@ -56,6 +70,8 @@ where = ["src"]
 [tool.uv]
 package = true
 
+# Released datashader (0.19.1) draws tile edges and antialiased lines
+# direction-dependently; development and CI use the fix from its main branch.
 [tool.uv.sources]
 datashader = { git = "https://github.com/holoviz/datashader", branch = "main" }
 
@@ -71,3 +87,6 @@ filterwarnings = [
     # something this project's code can avoid while using consolidated=True.
     "ignore:.*[Cc]onsolidated metadata.*:UserWarning",
 ]
+
+[tool.setuptools.package-data]
+ais_colab = ["data/*.json"]

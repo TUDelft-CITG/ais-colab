@@ -14,10 +14,6 @@ echo "==> Job ID: ${SLURM_JOB_ID:-local}"
 echo "==> Running on host: $(hostname)"
 echo "==> Start time: $(date -u '+%Y-%m-%d %H:%M:%SZ')"
 
-# Load required C++ / CGAL / Boost modules for convex hull extension
-echo "==> Loading modules..."
-module load 2025 CGAL/6.0.1-GCCcore-14.2.0 Boost/1.88.0-GCC-14.2.0 GMP/6.3.0-GCCcore-14.2.0 MPFR/4.2.2-GCCcore-14.2.0
-
 USER_NAME=${USER:-fbaart}
 INPUT_SEGS="/scratch-shared/${USER_NAME}/data/mississippi_3h/mississippi_3h_segments_utm15n.geoparquet"
 FAIRWAY_CENTERLINE="/scratch-shared/${USER_NAME}/data/marine-cadastre/mississippi_fairway_centerline_utm15n.geoparquet"

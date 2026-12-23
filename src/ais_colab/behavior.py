@@ -80,11 +80,11 @@ VESSEL_GROUPS = (
     "Not Available",
 )
 
-_DEFAULT_VESSEL_GROUPS_JSON = Path(__file__).resolve().parents[2] / "resources" / "vessel_groups.json"
+_DEFAULT_VESSEL_GROUPS_JSON = Path(__file__).resolve().parent / "data" / "vessel_groups.json"
 
 
 def map_shiptype_to_category(shiptype_series: pd.Series) -> pd.Series:
-    """Map AIS ship type codes to Marine Cadastre vessel groups using ``resources/vessel_groups.json``."""
+    """Map AIS ship type codes to Marine Cadastre vessel groups using ``data/vessel_groups.json``."""
     mapping = build_vessel_mapping(_DEFAULT_VESSEL_GROUPS_JSON) if _DEFAULT_VESSEL_GROUPS_JSON.exists() else {}
     return shiptype_series.map(lambda st: get_vessel_group(st, mapping))
 

@@ -10,13 +10,7 @@ import dask.dataframe as dd
 
 from .features import calculate_kinematic_features_pandas
 
-try:
-    from .. import _cgal_hull
-except ImportError:
-    try:
-        import _cgal_hull
-    except ImportError:
-        _cgal_hull = None
+from .. import _hull
 
 logger = logging.getLogger(__name__)
 
@@ -74,12 +68,9 @@ def get_parquet_bounds(dataset_path: str, x_col: str, y_col: str, time_col: str)
     return min(x_mins), max(x_maxs), min(y_mins), max(y_maxs), min(t_mins), max(t_maxs)
 
 def _calculate_rolling_hull_area(points_array):
-    """Calculates the area of the convex hull for a set of planar points (in meters) using CGAL."""
-    if len(points_array) < 3:
-        return 0.0
-    if _cgal_hull is None:
-        raise ImportError("The compiled C++ extension '_cgal_hull' is not available. Please compile the extensions first.")
-    return _cgal_hull.convex_hull_area_2(points_array)
+    """Calculates the area of the convex hull for a set of planar points (in meters)."""
+    area = _hull.convex_hull_area(points_array)
+    return area
 
 def encode_3d_hilbert_numpy(coords: np.ndarray, p: int) -> np.ndarray:
     """
@@ -440,10 +431,7 @@ def process_single_vessel_partition(
         # Binary search for window start indices
         starts = np.searchsorted(times, times - window_ns, side='left')
         
-        # Compute rolling areas entirely in C++ using CGAL
-        if _cgal_hull is None:
-            raise ImportError("The compiled C++ extension '_cgal_hull' is not available. Please compile the extensions first.")
-        rolling_areas = _cgal_hull.rolling_convex_hull_area_2(planar_coords, starts.astype(np.intp))
+        rolling_areas = _hull.rolling_convex_hull_area(planar_coords, starts)
         v_df['rolling_area_m2'] = rolling_areas
         
         # 3. Trip Segmentation

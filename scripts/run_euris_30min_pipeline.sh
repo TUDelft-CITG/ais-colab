@@ -12,9 +12,6 @@ echo "Starting 30-Minute EURIS Ingestion and Encounter Pipeline"
 echo "Time: $(date -u '+%Y-%m-%d %H:%M:%S UTC')"
 echo "================================================================================"
 
-# 1. Load system environment modules for CGAL and C++ extensions
-module load 2025 CGAL/6.0.1-GCCcore-14.2.0 Boost/1.88.0-GCC-14.2.0 GMP/6.3.0-GCCcore-14.2.0 MPFR/4.2.2-GCCcore-14.2.0
-
 # 2. Run live crawl for 30 minutes (polling every 10 seconds)
 echo "==> Crawling EURIS AIS stream for 30 minutes..."
 uv run python scripts/crawl_euris.py --duration-minutes 30 --interval-seconds 10
