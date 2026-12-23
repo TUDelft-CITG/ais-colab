@@ -1,4 +1,4 @@
-"""Event detection and fairway projection submodules for ais-shader."""
+"""Event detection and fairway projection submodules for ais-colab."""
 
 from .common import SEGMENT_VESSEL_COLS
 from .line_crossings import (

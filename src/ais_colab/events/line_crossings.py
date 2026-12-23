@@ -5,7 +5,7 @@ import pandas as pd
 import numpy as np
 from shapely.geometry import MultiPoint
 
-from ais_shader.crossings import (
+from ais_colab.crossings import (
     add_line_direction_vectors,
     classify_crossing_direction,
     crossing_points_and_fractions,
@@ -13,7 +13,7 @@ from ais_shader.crossings import (
     interpolate_event_time,
     segment_vectors,
 )
-from ais_shader.vector_io import assume_lonlat, empty_geodataframe, read_vector, to_metric_crs, write_vector
+from ais_colab.vector_io import assume_lonlat, empty_geodataframe, read_vector, to_metric_crs, write_vector
 from .common import SEGMENT_VESSEL_COLS, _require_columns
 
 logger = logging.getLogger(__name__)

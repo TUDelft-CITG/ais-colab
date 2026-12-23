@@ -9,10 +9,10 @@ import pandas as pd
 import pytest
 from click.testing import CliRunner
 
-from ais_shader.cli import cli
+from ais_colab.cli import cli
 from shapely.geometry import box
 
-from ais_shader.behavior import (
+from ais_colab.behavior import (
     BEHAVIOR_FEATURE_COLS,
     _resolve_lof_contamination,
     compute_and_save_knn,
@@ -23,7 +23,7 @@ from ais_shader.behavior import (
     run_umap_and_anomalies,
     run_umap_behavior,
 )
-from ais_shader.pointcloud import export_behavior_pointcloud, write_las
+from ais_colab.pointcloud import export_behavior_pointcloud, write_las
 
 
 def _make_synthetic_ais_points(n_vessels: int = 8, pings_per_vessel: int = 8) -> pd.DataFrame:
@@ -311,8 +311,8 @@ def test_extract_windows_passes_slurm_settings(tmp_path: Path, monkeypatch):
     path = tmp_path / "points.parquet"
     path.touch()
     calls = []
-    monkeypatch.setattr("ais_shader.cli.get_dask_client", lambda scheduler, **kwargs: calls.append(kwargs) or nullcontext())
-    monkeypatch.setattr("ais_shader.cli.run_extract_windows", lambda **kwargs: None)
+    monkeypatch.setattr("ais_colab.cli.get_dask_client", lambda scheduler, **kwargs: calls.append(kwargs) or nullcontext())
+    monkeypatch.setattr("ais_colab.cli.run_extract_windows", lambda **kwargs: None)
     args = ["behavior", "extract-windows", str(path), "-o", str(tmp_path / "w.parquet"), "--queue", "genoa", "--interface", "eth0"]
     result = CliRunner().invoke(cli, args)
     assert result.exit_code == 0, result.output

@@ -5,11 +5,11 @@ Van Engelen (2023), and Rong et al. (2024), and on work by Solange van der
 Werff (TU Delft).
 
 Workflow (explicit multi-step pipeline):
-1. ``ais-shader trajectory compute``: compute per-point kinematics
+1. ``ais-colab trajectory compute``: compute per-point kinematics
    (``acceleration_mps2``, ``turn_rate_from_cog``, ``rolling_area_m2``).
-2. ``ais-shader behavior extract-windows``: aggregate trajectorized points into
+2. ``ais-colab behavior extract-windows``: aggregate trajectorized points into
    10-minute direction-agnostic behavioral window features.
-3. ``ais-shader behavior umap``: fit/transform 2D UMAP, cluster with HDBSCAN or
+3. ``ais-colab behavior umap``: fit/transform 2D UMAP, cluster with HDBSCAN or
    Ward agglomerative clustering, detect local (LOF) and global
    (IsolationForest) anomalies, and generate the dashboard.
 """
@@ -149,7 +149,7 @@ def extract_behavior_windows(
 
     Requires precomputed trajectory columns (``acceleration_mps2``,
     ``turn_rate_from_cog``, ``rolling_area_m2``) produced by
-    ``ais-shader trajectory compute``. Raises ``ValueError`` if any required
+    ``ais-colab trajectory compute``. Raises ``ValueError`` if any required
     column is missing.
     """
     input_path = Path(input_file)
@@ -175,7 +175,7 @@ def extract_behavior_windows(
     if missing_cols:
         raise ValueError(
             f"Input {input_path} is missing required trajectorized column(s): {missing_cols}. "
-            "Run `ais-shader trajectory compute` first."
+            "Run `ais-colab trajectory compute` first."
         )
 
     logger.info("Reading trajectorized AIS data with Dask from %s...", input_path)
@@ -310,7 +310,7 @@ def _validate_window_df(df: pd.DataFrame) -> None:
     if missing:
         raise ValueError(
             f"Input DataFrame is missing required window feature column(s): {missing}. "
-            "Run `ais-shader behavior extract-windows` first."
+            "Run `ais-colab behavior extract-windows` first."
         )
 
 
