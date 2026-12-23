@@ -186,3 +186,7 @@ scripts/snellius/process_rws.sh
 
 # Generated visualization images
 docs/images/hilbert_spaces.png
+
+# Local dev container config
+.devcontainer/local/
+.env.local
