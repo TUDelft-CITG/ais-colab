@@ -13,11 +13,12 @@ import geopandas as gpd
 import numpy as np
 import pandas as pd
 import shapely
-from dask.distributed import Client
 from shapely.geometry import LineString
 from tqdm.auto import tqdm
 from .archive import is_encrypted_zip, find_zip_password, iter_zip_member_lines
+from .dask_utils import get_dask_client
 from .data_loader import detect_hive_partitioning
+from .vector_io import write_vector
 from .moving_dask.trajectory import filter_speed_outliers, DEFAULT_OUTLIER_V_MAX, DEFAULT_OUTLIER_D_MIN
 
 logger = logging.getLogger(__name__)
@@ -241,94 +242,79 @@ def run_preprocessing(input_file: Path, output_file: Path, partitions: int, sche
     """
     Preprocess AIS data: GeoParquet/GPKG -> Reproject -> Spatial Partition -> Save.
     """
-    if scheduler:
-        logger.info(f"Connecting to Dask scheduler at {scheduler}...")
-        client = Client(scheduler)
-    else:
-        logger.info("Starting Local Dask Client...")
-        client = Client()
+    with get_dask_client(scheduler):
+        logger.info(f"Reading {input_file}...")
     
-    logger.info(f"Dashboard: {client.dashboard_link}")
-
-    logger.info(f"Reading {input_file}...")
-    
-    if input_file.suffix == ".gpkg":
-        logger.info("Detected GPKG format. Reading with dask_geopandas...")
-        ddf_geo = dask_geopandas.read_file(input_file, npartitions=partitions if partitions else 4)
-    else:
-        logger.info("Reading as GeoParquet...")
-        read_kwargs = {"categories": []}
-        partitioning = detect_hive_partitioning(Path(input_file))
-        if partitioning is not None:
-            read_kwargs["dataset"] = {"partitioning": partitioning}
-        ddf_geo = dask_geopandas.read_parquet(input_file, gather_spatial_partitions=False, **read_kwargs)
-        if partitions:
-            ddf_geo = ddf_geo.partitions[:partitions]
+        if input_file.suffix == ".gpkg":
+            logger.info("Detected GPKG format. Reading with dask_geopandas...")
+            ddf_geo = dask_geopandas.read_file(input_file, npartitions=partitions if partitions else 4)
+        else:
+            logger.info("Reading as GeoParquet...")
+            read_kwargs = {"categories": []}
+            partitioning = detect_hive_partitioning(Path(input_file))
+            if partitioning is not None:
+                read_kwargs["dataset"] = {"partitioning": partitioning}
+            ddf_geo = dask_geopandas.read_parquet(input_file, gather_spatial_partitions=False, **read_kwargs)
+            if partitions:
+                ddf_geo = ddf_geo.partitions[:partitions]
         
-        # Drop Shape_bbox if present
-        if "Shape_bbox" in ddf_geo.columns:
-            ddf_geo = ddf_geo.drop(columns=["Shape_bbox"])
+            # Drop Shape_bbox if present
+            if "Shape_bbox" in ddf_geo.columns:
+                ddf_geo = ddf_geo.drop(columns=["Shape_bbox"])
 
-        # Rename Shape to geometry if present
-        if "Shape" in ddf_geo.columns:
-            ddf_geo = ddf_geo.rename(columns={"Shape": "geometry"})
-            ddf_geo = ddf_geo.set_geometry("geometry")
+            # Rename Shape to geometry if present
+            if "Shape" in ddf_geo.columns:
+                ddf_geo = ddf_geo.rename(columns={"Shape": "geometry"})
+                ddf_geo = ddf_geo.set_geometry("geometry")
 
-    # Reproject
-    logger.info("Reprojecting to EPSG:3857...")
-    ddf_geo = ddf_geo.to_crs("EPSG:3857")
+        # Reproject
+        logger.info("Reprojecting to EPSG:3857...")
+        ddf_geo = ddf_geo.to_crs("EPSG:3857")
 
-    if spatial_index:
-        # Persist to ensure data is available for spatial partitioning calculation
-        ddf_geo = ddf_geo.persist()
+        if spatial_index:
+            # Persist to ensure data is available for spatial partitioning calculation
+            ddf_geo = ddf_geo.persist()
 
-        # Calculate Spatial Partitions
-        logger.info("Calculating spatial partitions...")
-        ddf_geo.calculate_spatial_partitions()
+            # Calculate Spatial Partitions
+            logger.info("Calculating spatial partitions...")
+            ddf_geo.calculate_spatial_partitions()
 
-        if ddf_geo.spatial_partitions is None:
-             logger.warning("Spatial partitions not set after call!")
-    else:
-        logger.info("Skipping spatial partition calculation (--no-spatial-index).")
+            if ddf_geo.spatial_partitions is None:
+                 logger.warning("Spatial partitions not set after call!")
+        else:
+            logger.info("Skipping spatial partition calculation (--no-spatial-index).")
 
-    # Save
-    logger.info(f"Saving to {output_file}...")
-    ddf_geo.to_parquet(output_file)
-    logger.info("Done!")
+        # Save
+        logger.info(f"Saving to {output_file}...")
+        ddf_geo.to_parquet(output_file)
+        logger.info("Done!")
 
 def run_wkb_conversion(input_file: Path, output_file: Path, partitions: int, scheduler: str):
     """
     Convert a WKB-based Parquet file (containing a 'Shape' WKB column)
     to a standard GeoParquet file.
     """
-    if scheduler:
-        logger.info(f"Connecting to Dask scheduler at {scheduler}...")
-        client = Client(scheduler)
-    else:
-        logger.info("Starting Local Dask Client...")
-        client = Client()
+    with get_dask_client(scheduler):
+        logger.info(f"Reading WKB Parquet from {input_file}...")
     
-    logger.info(f"Dashboard: {client.dashboard_link}")
-    logger.info(f"Reading WKB Parquet from {input_file}...")
+        ddf = dd.read_parquet(input_file, engine="pyarrow")
     
-    ddf = dd.read_parquet(input_file, engine="pyarrow")
-    
-    if partitions:
-        logger.info(f"Using first {partitions} partitions...")
-        ddf = ddf.partitions[:partitions]
+        if partitions:
+            logger.info(f"Using first {partitions} partitions...")
+            ddf = ddf.partitions[:partitions]
 
-    # Convert to GeoDataFrame
-    logger.info("Converting WKB to GeoDataFrame...")
-    df_meta_copy = ddf._meta.copy()
-    if "Shape" in df_meta_copy.columns:
-        df_meta_copy = df_meta_copy.drop(columns=["Shape"])
-    meta_gdf = gpd.GeoDataFrame(df_meta_copy, geometry=gpd.GeoSeries([], dtype="object"), crs="EPSG:4269")
-    ddf_geo = ddf.map_partitions(convert_to_gdf, meta=meta_gdf)
-    ddf_geo = dask_geopandas.from_dask_dataframe(ddf_geo, geometry="geometry")
+        # Convert to GeoDataFrame
+        logger.info("Converting WKB to GeoDataFrame...")
+        df_meta_copy = ddf._meta.copy()
+        if "Shape" in df_meta_copy.columns:
+            df_meta_copy = df_meta_copy.drop(columns=["Shape"])
+        meta_gdf = gpd.GeoDataFrame(df_meta_copy, geometry=gpd.GeoSeries([], dtype="object"), crs="EPSG:4269")
+        ddf_geo = ddf.map_partitions(convert_to_gdf, meta=meta_gdf)
+        ddf_geo = dask_geopandas.from_dask_dataframe(ddf_geo, geometry="geometry")
 
-    logger.info(f"Saving converted GeoParquet to {output_file}...")
-    ddf_geo.to_parquet(output_file)
-    logger.info("Done!")
+        logger.info(f"Saving converted GeoParquet to {output_file}...")
+        ddf_geo.to_parquet(output_file)
+        logger.info("Done!")
 
 
 def add_date_partitions(df: pd.DataFrame, time_col: str = "base_date_time") -> pd.DataFrame:
@@ -587,16 +573,7 @@ def run_ndjson_conversion(input_file: Path, output_file: Path, scheduler: str):
         _convert_zip_ndjson(input_file, output_file)
         return
 
-    if scheduler:
-        logger.info(f"Connecting to Dask scheduler at {scheduler}...")
-        client = Client(scheduler)
-    else:
-        logger.info("Starting Local Dask Client...")
-        client = Client()
-
-    logger.info(f"Dashboard: {client.dashboard_link}")
-
-    try:
+    with get_dask_client(scheduler):
         logger.info(f"Reading NDJSON from {input_file} using Dask Bag...")
         text_bag = db.read_text(str(input_file), compression="infer", blocksize="64MB").filter(
             lambda line: line.strip()
@@ -658,9 +635,6 @@ def run_ndjson_conversion(input_file: Path, output_file: Path, scheduler: str):
         ddf_geo.to_parquet(output_file, partition_on=["year", "month", "day"])
         logger.info("NDJSON conversion complete!")
 
-    finally:
-        client.close()
-
 
 def run_csv_conversion(
     input_file: Path,
@@ -673,14 +647,7 @@ def run_csv_conversion(
     """
     Convert CSV AIS data (standard or zipped) to standard flat GeoParquet.
     """
-    if scheduler:
-        logger.info(f"Connecting to Dask scheduler at {scheduler}...")
-        client = Client(scheduler)
-    else:
-        logger.info("Starting Local Dask Client...")
-        client = Client()
-        
-    try:
+    with get_dask_client(scheduler):
         logger.info(f"Reading CSV from {input_file} using Dask DataFrame...")
         # Peek at header to auto-detect CSV flavor (Danish vs NOAA / Marine Cadastre)
         if input_file.suffix == ".zip":
@@ -772,9 +739,9 @@ def run_csv_conversion(
             usecols=needed_src_cols,
             dtype=dtype_spec,
         )
-        
+    
         df = df.rename(columns=rename_map)
-        
+    
         if is_noaa:
             needed_cols = [
                 'mmsi', 'base_date_time', 'longitude', 'latitude', 'cog', 'sog', 
@@ -809,12 +776,12 @@ def run_csv_conversion(
         logger.info("Converting DataFrame to GeoDataFrame with Point geometry...")
         def make_points(df):
             df['base_date_time'] = to_utc_datetime(df['base_date_time'], format=date_format)
-            
+        
             # Map standard AIS missing coordinate sentinels (91.0 / 181.0) to NaN
             # This generates POINT EMPTY geometries without discarding any raw rows
             df.loc[df['latitude'] == 91.0, 'latitude'] = np.nan
             df.loc[df['longitude'] == 181.0, 'longitude'] = np.nan
-            
+        
             geometry = gpd.points_from_xy(df['longitude'], df['latitude'])
             gdf = gpd.GeoDataFrame(df, geometry=geometry, crs="EPSG:4326")
             return add_date_partitions(gdf)
@@ -845,9 +812,6 @@ def run_csv_conversion(
         logger.info(f"Saving GeoParquet to {output_file}, partitioned by year/month/day...")
         ddf_geo.to_parquet(output_file, partition_on=["year", "month", "day"])
         logger.info("CSV conversion complete!")
-        
-    finally:
-        client.close()
 
 
 def run_linestring_generation(
@@ -1090,13 +1054,6 @@ def run_segment_generation(
 
     output_file.parent.mkdir(parents=True, exist_ok=True)
     logger.info(f"Saving segments to: {output_file}...")
-    if output_file.suffix in {".parquet", ".geoparquet"}:
-        gdf_segments.to_parquet(output_file)
-    elif output_file.suffix == ".gpkg":
-        gdf_segments.to_file(output_file, driver="GPKG")
-    elif output_file.suffix in {".geojson", ".json"}:
-        gdf_segments.to_file(output_file, driver="GeoJSON")
-    else:
-        gdf_segments.to_file(output_file)
+    write_vector(gdf_segments, output_file)
     logger.info("Segment generation complete!")
 

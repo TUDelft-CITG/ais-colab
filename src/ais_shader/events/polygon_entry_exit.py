@@ -3,19 +3,12 @@ from pathlib import Path
 from typing import Optional
 import geopandas as gpd
 import pandas as pd
-import numpy as np
 import shapely
 from shapely.geometry import MultiPoint
 
-from .common import (
-    SEGMENT_VESSEL_COLS,
-    _require_columns,
-    _to_crs_3857,
-    _segment_start_end_coords,
-    _crossing_point_and_fraction,
-    _interpolate_time,
-    _read_vector_file,
-)
+from ais_shader.crossings import crossing_points_and_fractions, interpolate_event_time, segment_start_end_coords
+from ais_shader.vector_io import assume_lonlat, empty_geodataframe, read_vector, to_metric_crs, write_vector
+from .common import SEGMENT_VESSEL_COLS, _require_columns
 
 logger = logging.getLogger(__name__)
 
@@ -62,22 +55,22 @@ def detect_polygon_entry_exit(
 
     empty_cols = SEGMENT_VESSEL_COLS + [polygon_id_col, 'entry_time', 'exit_time']
     if segments_gdf.empty:
-        return gpd.GeoDataFrame({c: [] for c in empty_cols}, geometry=[], crs="EPSG:4326")
+        return empty_geodataframe(empty_cols)
 
-    segments_3857 = _to_crs_3857(segments_gdf)
+    segments_3857 = to_metric_crs(segments_gdf)
     # As in detect_line_crossings: keep only the id + geometry columns from
     # the reference file to avoid gpd.sjoin silently suffixing any column
     # name shared with the segment table.
-    polygons_3857 = _to_crs_3857(polygons_gdf)[[polygon_id_col, 'geometry']].reset_index(drop=True)
+    polygons_3857 = to_metric_crs(polygons_gdf)[[polygon_id_col, 'geometry']].reset_index(drop=True)
     boundaries = polygons_3857.geometry.boundary
 
     joined = gpd.sjoin(segments_3857, polygons_3857, predicate='intersects', how='inner')
     if joined.empty:
-        return gpd.GeoDataFrame({c: [] for c in empty_cols}, geometry=[], crs="EPSG:4326")
+        return empty_geodataframe(empty_cols)
 
     seg_geoms = joined.geometry.values
     polygon_geoms = polygons_3857.geometry.loc[joined['index_right']].values
-    starts, ends = _segment_start_end_coords(seg_geoms)
+    starts, ends = segment_start_end_coords(seg_geoms)
 
     start_inside = shapely.covers(polygon_geoms, shapely.points(starts))
     end_inside = shapely.covers(polygon_geoms, shapely.points(ends))
@@ -91,26 +84,21 @@ def detect_polygon_entry_exit(
     # transitions; fully-inside segments (mid-dwell) carry no new event.
     transitions = joined[joined['_start_inside'] != joined['_end_inside']].copy()
     if transitions.empty:
-        return gpd.GeoDataFrame({c: [] for c in empty_cols}, geometry=[], crs="EPSG:4326")
+        return empty_geodataframe(empty_cols)
 
     boundary_geoms = boundaries.loc[transitions['index_right']].values
     trans_seg_geoms = transitions.geometry.values
-    points_3857, f_segs = [], []
-    for seg_geom, boundary_geom in zip(trans_seg_geoms, boundary_geoms):
-        point, f_seg = _crossing_point_and_fraction(seg_geom, boundary_geom)
-        points_3857.append(point)
-        f_segs.append(f_seg)
+    points_3857, f_seg_arr = crossing_points_and_fractions(trans_seg_geoms, boundary_geoms)
     transitions['_point_3857'] = points_3857
     transitions_start_time = pd.to_datetime(transitions['segment_start_time'].values)
     transitions_duration_s = transitions['segment_duration_s'].values
-    f_seg_arr = np.array(f_segs, dtype=float)
-    transitions['_event_time'] = _interpolate_time(transitions_start_time, transitions_duration_s, f_seg_arr)
+    transitions['_event_time'] = interpolate_event_time(transitions_start_time, transitions_duration_s, f_seg_arr)
     transitions['_is_entry'] = ~transitions['_start_inside'] & transitions['_end_inside']
     transitions = transitions.sort_values(['_polygon_key', 'trip_id', 'segment_start_time'])
 
     events = _pair_polygon_transitions(transitions)
     if not events:
-        return gpd.GeoDataFrame({c: [] for c in empty_cols}, geometry=[], crs="EPSG:4326")
+        return empty_geodataframe(empty_cols)
 
     data, geometry = _build_polygon_event_table(events, polygon_id_col)
     events_gdf = gpd.GeoDataFrame(data, geometry=geometry, crs="EPSG:4326")
@@ -247,14 +235,12 @@ def run_polygon_entry_exit_detection(
     polygon_id_col: str = "name",
     merge_gap_minutes: float = None,
 ) -> None:
-    """CLI/script entry point: detect_polygon_entry_exit, reading/writing GeoParquet/GeoJSON files."""
+    """CLI/script entry point: detect_polygon_entry_exit, reference and output format follow the file extension."""
     logger.info(f"Loading segments from {segments_file}...")
     segments_gdf = gpd.read_parquet(segments_file)
 
     logger.info(f"Loading reference polygons from {polygons_file}...")
-    polygons_gdf = _read_vector_file(polygons_file)
-    if polygons_gdf.crs is None:
-        polygons_gdf = polygons_gdf.set_crs("EPSG:4326")
+    polygons_gdf = assume_lonlat(read_vector(polygons_file), f"Reference polygons at {polygons_file}")
 
     logger.info("Detecting polygon entry/exit events...")
     events_gdf = detect_polygon_entry_exit(
@@ -262,7 +248,5 @@ def run_polygon_entry_exit_detection(
     )
     logger.info(f"Found {len(events_gdf):,} events.")
 
-    output_file.parent.mkdir(parents=True, exist_ok=True)
     logger.info(f"Saving events to {output_file}...")
-    events_gdf.to_parquet(output_file)
-
+    write_vector(events_gdf, output_file)

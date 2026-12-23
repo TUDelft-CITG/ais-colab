@@ -2,15 +2,18 @@
 
 import logging
 import os
-from typing import Optional
+from contextlib import contextmanager
+from typing import Iterator, Optional
 
-from dask.distributed import Client, LocalCluster
+from dask.distributed import Client
 
 logger = logging.getLogger(__name__)
 
 
-def create_dask_client(
+@contextmanager
+def get_dask_client(
     scheduler: Optional[str] = None,
+    local_fallback: bool = True,
     cluster_type: str = "local",
     n_workers: int = 4,
     cores_per_worker: int = 16,
@@ -18,11 +21,18 @@ def create_dask_client(
     walltime: str = "01:00:00",
     queue: str = "rome",
     interface: str = "ib0",
-) -> tuple[Optional[object], Client]:
-    """Create a Dask client from a scheduler URL, SLURMCluster, or LocalCluster."""
+) -> Iterator[Optional[Client]]:
+    """Yield a client for a Dask scheduler, a Slurm cluster or a local cluster.
+
+    On exit the client is closed, together with any cluster started here; a
+    cluster behind ``scheduler`` keeps running. With ``local_fallback=False``
+    and no scheduler or Slurm cluster requested, yield None so that optional
+    Dask pipelines run in-process.
+    """
     if scheduler:
-        return None, Client(scheduler)
-    if cluster_type == "slurm":
+        logger.info("Connecting to Dask scheduler at %s...", scheduler)
+        client = Client(scheduler)
+    elif cluster_type == "slurm":
         try:
             from dask_jobqueue import SLURMCluster
         except ImportError as exc:
@@ -53,8 +63,20 @@ def create_dask_client(
         logger.info("Waiting for at least 1 Slurm worker to register...")
         client.wait_for_workers(1, timeout=180)
         logger.info("Connected Slurm workers: %d", len(client.scheduler_info()["workers"]))
-        return cluster, client
-    if cluster_type == "local":
-        cluster = LocalCluster()
-        return cluster, Client(cluster)
-    raise ValueError(f"Unsupported cluster_type: {cluster_type!r}. Expected 'local' or 'slurm'.")
+    elif cluster_type != "local":
+        raise ValueError(f"Unsupported cluster_type: {cluster_type!r}. Expected 'local' or 'slurm'.")
+    elif local_fallback:
+        logger.info("Starting Local Dask Client...")
+        client = Client()
+    else:
+        yield None
+        return
+
+    logger.info("Dask dashboard: %s", client.dashboard_link)
+    cluster = None if scheduler else client.cluster
+    try:
+        yield client
+    finally:
+        client.close()
+        if cluster is not None:
+            cluster.close()

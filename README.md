@@ -82,7 +82,18 @@ To build the compiled CGAL C++ convex hull extension, you need development libra
   module load 2025 CGAL Boost GMP MPFR
   ```
 
-### Build & Install
+### Build & Install & Running tests
+To run the tests you need to have 7z command line tool installed on your system
+
+* **Ubuntu / Debian**:
+  ```bash
+  sudo apt-get install p7zip-full
+  ```
+* **macOS** (using Homebrew):
+  ```bash
+  brew install p7zip
+  ```
+
 Install the dependencies and compile the C++ extension in editable mode:
 ```bash
 # Install the exact dependency set recorded in uv.lock
@@ -90,6 +101,9 @@ uv sync --locked
 
 # Install the package itself with pip, without touching that dependency set
 uv pip install -e . --no-deps
+
+# Run the tests
+uv run pytest tests/
 ```
 *(Alternatively, run `bash compile_and_test.sh` to compile the extensions and run the full test suite).*
 

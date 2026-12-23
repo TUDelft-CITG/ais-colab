@@ -1,4 +1,5 @@
 import struct
+from contextlib import nullcontext
 from pathlib import Path
 
 import dask.dataframe as dd
@@ -310,7 +311,8 @@ def test_extract_windows_passes_slurm_settings(tmp_path: Path, monkeypatch):
     path = tmp_path / "points.parquet"
     path.touch()
     calls = []
-    monkeypatch.setattr("ais_shader.cli.run_extract_windows", lambda **kwargs: calls.append(kwargs))
+    monkeypatch.setattr("ais_shader.cli.get_dask_client", lambda scheduler, **kwargs: calls.append(kwargs) or nullcontext())
+    monkeypatch.setattr("ais_shader.cli.run_extract_windows", lambda **kwargs: None)
     args = ["behavior", "extract-windows", str(path), "-o", str(tmp_path / "w.parquet"), "--queue", "genoa", "--interface", "eth0"]
     result = CliRunner().invoke(cli, args)
     assert result.exit_code == 0, result.output

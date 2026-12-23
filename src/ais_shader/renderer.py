@@ -16,10 +16,11 @@ import psutil
 import rioxarray
 import shapely
 import xarray as xr
-from dask.distributed import Client, get_client, wait
+from dask.distributed import get_client, wait
 from rasterio.transform import from_bounds
 
 # Import from src modules
+from .dask_utils import get_dask_client
 from .data_loader import load_and_process_data
 
 logger = logging.getLogger(__name__)
@@ -418,61 +419,52 @@ def run_rendering(config_file: Path, output_dir: Path, scheduler: str, input_fil
 
     dask.config.set(dask_config)
     
-    if scheduler:
-        logger.info(f"Connecting to Dask scheduler at {scheduler}...")
-        client = Client(scheduler)
-    else:
-        logger.info("Starting Local Dask Client...")
-        client = Client()
-        
-    logger.info(f"Dask Dashboard link: {client.dashboard_link}")
+    with get_dask_client(scheduler):
+        # Create or use existing run directory
+        if resume_dir:
+            run_dir = resume_dir
+            if not run_dir.exists():
+                raise ValueError(f"Resume directory does not exist: {run_dir}")
+            logger.info(f"Resuming run in: {run_dir}")
+            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        else:
+            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+            run_dir = output_dir / f"run_{timestamp}"
+            run_dir.mkdir(parents=True, exist_ok=True)
+            logger.info(f"Output will be saved to: {run_dir}")
 
-    # Create or use existing run directory
-    if resume_dir:
-        run_dir = resume_dir
-        if not run_dir.exists():
-            raise ValueError(f"Resume directory does not exist: {run_dir}")
-        logger.info(f"Resuming run in: {run_dir}")
-        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-    else:
-        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        run_dir = output_dir / f"run_{timestamp}"
-        run_dir.mkdir(parents=True, exist_ok=True)
-        logger.info(f"Output will be saved to: {run_dir}")
+        # Save metadata
+        import json
+        metadata = {
+            "timestamp": timestamp,
+            "input_file": str(input_file),
+            "config": config,
+            "scheduler": scheduler,
+            "command": " ".join(sys.argv)
+        }
+        with open(run_dir / "metadata.json", "w") as f:
+            json.dump(metadata, f, indent=2)
+        logger.info("Saved metadata.json")
 
-    # Save metadata
-    import json
-    metadata = {
-        "timestamp": timestamp,
-        "input_file": str(input_file),
-        "config": config,
-        "scheduler": scheduler,
-        "command": " ".join(sys.argv)
-    }
-    with open(run_dir / "metadata.json", "w") as f:
-        json.dump(metadata, f, indent=2)
-    logger.info("Saved metadata.json")
+        # Start Resource Monitor
+        stop_monitor = threading.Event()
+        monitor_thread = threading.Thread(target=monitor_resources, args=(5, stop_monitor))
+        monitor_thread.start()
 
-    # Start Resource Monitor
-    stop_monitor = threading.Event()
-    monitor_thread = threading.Thread(target=monitor_resources, args=(5, stop_monitor))
-    monitor_thread.start()
-
-    try:
-        # Load Data
-        coords_ddf = load_and_process_data(input_file) 
+        try:
+            # Load Data
+            coords_ddf = load_and_process_data(input_file) 
         
-        # Render Tiles
-        render_tiles(coords_ddf, run_dir, config)
+            # Render Tiles
+            render_tiles(coords_ddf, run_dir, config)
         
-        logger.info("Done!")
+            logger.info("Done!")
         
-    except Exception as e:
-        logger.error(f"An error occurred: {e}")
-        import traceback
-        traceback.print_exc()
-        sys.exit(1)
-    finally:
-        stop_monitor.set()
-        monitor_thread.join()
-        client.close()
+        except Exception as e:
+            logger.error(f"An error occurred: {e}")
+            import traceback
+            traceback.print_exc()
+            sys.exit(1)
+        finally:
+            stop_monitor.set()
+            monitor_thread.join()

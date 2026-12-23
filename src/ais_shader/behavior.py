@@ -25,7 +25,6 @@ import dask
 import dask.dataframe as dd
 import geopandas as gpd
 
-from .dask_utils import create_dask_client
 import joblib
 import matplotlib
 matplotlib.use("Agg")
@@ -278,50 +277,30 @@ def extract_behavior_windows(
 def run_extract_windows(
     input_file: Path | str,
     output_file: Path | str,
-    scheduler: Optional[str] = None,
-    cluster_type: str = "local",
-    n_workers: int = 4,
-    cores_per_worker: int = 16,
-    memory_per_worker: str = "28GB",
-    walltime: str = "01:00:00",
-    queue: str = "rome",
-    interface: str = "ib0",
     polygons_file: Optional[Path | str] = None,
     window: str = "10min",
     min_pings: int = 5,
     vessel_id_col: str = "mmsi_hash",
     time_col: str = "timestamp_recv",
 ) -> pd.DataFrame:
-    """Extract 10-minute behavioral windows using Dask and write them to Parquet."""
+    """Extract behavioral windows and write them to Parquet.
+
+    Runs on the active Dask client, if the caller has started one.
+    """
     out_path = Path(output_file)
     out_path.parent.mkdir(parents=True, exist_ok=True)
 
-    cluster, client = create_dask_client(
-        scheduler=scheduler,
-        cluster_type=cluster_type,
-        n_workers=n_workers,
-        cores_per_worker=cores_per_worker,
-        memory_per_worker=memory_per_worker,
-        walltime=walltime,
-        queue=queue,
-        interface=interface,
+    df = extract_behavior_windows(
+        input_file=input_file,
+        polygons_file=polygons_file,
+        window=window,
+        min_pings=min_pings,
+        vessel_id_col=vessel_id_col,
+        time_col=time_col,
     )
-    try:
-        df = extract_behavior_windows(
-            input_file=input_file,
-            polygons_file=polygons_file,
-            window=window,
-            min_pings=min_pings,
-            vessel_id_col=vessel_id_col,
-            time_col=time_col,
-        )
-        df.to_parquet(out_path, index=False)
-        logger.info("Behavioral windows saved to %s", out_path)
-        return df
-    finally:
-        client.close()
-        if cluster is not None:
-            cluster.close()
+    df.to_parquet(out_path, index=False)
+    logger.info("Behavioral windows saved to %s", out_path)
+    return df
 
 
 def _validate_window_df(df: pd.DataFrame) -> None:

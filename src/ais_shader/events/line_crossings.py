@@ -5,15 +5,16 @@ import pandas as pd
 import numpy as np
 from shapely.geometry import MultiPoint
 
-from .common import (
-    SEGMENT_VESSEL_COLS,
-    _require_columns,
-    _to_crs_3857,
-    _segment_start_end_coords,
-    _crossing_point_and_fraction,
-    _interpolate_time,
-    _read_vector_file,
+from ais_shader.crossings import (
+    add_line_direction_vectors,
+    classify_crossing_direction,
+    crossing_points_and_fractions,
+    fraction_along,
+    interpolate_event_time,
+    segment_vectors,
 )
+from ais_shader.vector_io import assume_lonlat, empty_geodataframe, read_vector, to_metric_crs, write_vector
+from .common import SEGMENT_VESSEL_COLS, _require_columns
 
 logger = logging.getLogger(__name__)
 
@@ -35,54 +36,43 @@ def detect_line_crossings(segments_gdf: gpd.GeoDataFrame, passage_lines_gdf: gpd
 
     empty_cols = SEGMENT_VESSEL_COLS + ['PassageId', 'direction', 'loc_fraction', 'event_time']
     if segments_gdf.empty:
-        return gpd.GeoDataFrame({c: [] for c in empty_cols}, geometry=[], crs="EPSG:4326")
+        return empty_geodataframe(empty_cols)
 
-    segments_3857 = _to_crs_3857(segments_gdf)
+    segments_3857 = to_metric_crs(segments_gdf)
     # Keep only the columns we need from the reference file: passage-line
     # datasets (e.g. EuRIS PassageLine exports) carry their own rich
     # property set, which can collide with segment column names (e.g. both
     # have a "Length" -- the passage line's own physical length vs. the
     # vessel's) and get silently suffixed by gpd.sjoin instead of erroring.
-    passage_lines_3857 = _to_crs_3857(passage_lines_gdf)[['PassageId', 'geometry']].reset_index(drop=True)
+    passage_lines_3857 = to_metric_crs(passage_lines_gdf)[['PassageId', 'geometry']].reset_index(drop=True)
 
     # Precompute each passage line's own direction vector (line's own
     # start->end), used below to classify crossing direction.
-    coords_list = [g.coords for g in passage_lines_3857.geometry]
-    passage_lines_3857['L_x'] = np.array([c[-1][0] - c[0][0] for c in coords_list])
-    passage_lines_3857['L_y'] = np.array([c[-1][1] - c[0][1] for c in coords_list])
+    add_line_direction_vectors(passage_lines_3857)
 
     joined = gpd.sjoin(segments_3857, passage_lines_3857, predicate='intersects', how='inner')
     if joined.empty:
-        return gpd.GeoDataFrame({c: [] for c in empty_cols}, geometry=[], crs="EPSG:4326")
+        return empty_geodataframe(empty_cols)
 
     seg_geoms = joined.geometry.values
     pass_geoms = passage_lines_3857.geometry.loc[joined['index_right']].values
 
-    points_3857, f_segs, loc_fractions = [], [], []
-    for seg_geom, pass_geom in zip(seg_geoms, pass_geoms):
-        point, f_seg = _crossing_point_and_fraction(seg_geom, pass_geom)
-        points_3857.append(point)
-        f_segs.append(f_seg)
-        loc_fractions.append(float(pass_geom.project(point, normalized=True)))
-    f_seg_arr = np.array(f_segs, dtype=float)
-    loc_fraction_arr = np.array(loc_fractions, dtype=float)
+    points_3857, f_seg_arr = crossing_points_and_fractions(seg_geoms, pass_geoms)
+    loc_fraction_arr = np.array(
+        [fraction_along(line, point) for line, point in zip(pass_geoms, points_3857)], dtype=float
+    )
 
-    # Classify crossing direction via the sign of the cross product between
-    # the segment's own vector (S) and each passage line's start->end vector
-    # (L): rotating L by -90 degrees gives its right-hand normal, and the dot
-    # of S with that normal is >=0 when the segment crosses left-to-right of
-    # L's direction ('down'), negative when right-to-left ('up'). This is the
-    # same normal-vector convention process_partition uses in analysis.py.
-    starts, ends = _segment_start_end_coords(seg_geoms)
-    S_x, S_y = ends[:, 0] - starts[:, 0], ends[:, 1] - starts[:, 1]
-    L_x_val = passage_lines_3857['L_x'].loc[joined['index_right']].values
-    L_y_val = passage_lines_3857['L_y'].loc[joined['index_right']].values
-    dot_product = S_x * (-L_y_val) + S_y * L_x_val
-    direction = np.where(dot_product >= 0, 'down', 'up')
+    S_x, S_y = segment_vectors(seg_geoms)
+    direction = classify_crossing_direction(
+        S_x=S_x,
+        S_y=S_y,
+        L_x=passage_lines_3857['L_x'].loc[joined['index_right']].values,
+        L_y=passage_lines_3857['L_y'].loc[joined['index_right']].values,
+    )
 
     segment_start_time = pd.to_datetime(joined['segment_start_time'].values)
     segment_duration_s = joined['segment_duration_s'].values
-    event_time = _interpolate_time(segment_start_time, segment_duration_s, f_seg_arr)
+    event_time = interpolate_event_time(segment_start_time, segment_duration_s, f_seg_arr)
 
     points_4326 = gpd.GeoSeries(points_3857, crs="EPSG:3857").to_crs("EPSG:4326")
     geometry = [MultiPoint([pt]) for pt in points_4326]
@@ -98,21 +88,16 @@ def detect_line_crossings(segments_gdf: gpd.GeoDataFrame, passage_lines_gdf: gpd
 
 
 def run_line_crossing_detection(segments_file: Path, passage_file: Path, output_file: Path) -> None:
-    """CLI/script entry point: detect_line_crossings, reading/writing GeoParquet/GeoJSON files."""
+    """CLI/script entry point: detect_line_crossings, reference and output format follow the file extension."""
     logger.info(f"Loading segments from {segments_file}...")
     segments_gdf = gpd.read_parquet(segments_file)
 
     logger.info(f"Loading passage lines from {passage_file}...")
-    passage_lines_gdf = _read_vector_file(passage_file)
-    if passage_lines_gdf.crs is None:
-        passage_lines_gdf = passage_lines_gdf.set_crs("EPSG:4326")
+    passage_lines_gdf = assume_lonlat(read_vector(passage_file), f"Passage lines at {passage_file}")
 
     logger.info("Detecting line crossings...")
     events_gdf = detect_line_crossings(segments_gdf, passage_lines_gdf)
     logger.info(f"Found {len(events_gdf):,} crossing events.")
 
-    output_file.parent.mkdir(parents=True, exist_ok=True)
     logger.info(f"Saving events to {output_file}...")
-    events_gdf.to_parquet(output_file)
-
-
+    write_vector(events_gdf, output_file)

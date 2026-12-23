@@ -15,7 +15,9 @@ import numpy as np
 import rasterio
 import rioxarray
 import xarray as xr
-from dask.distributed import Client, as_completed
+from dask.distributed import as_completed
+
+from .dask_utils import get_dask_client
 from datashader.colors import viridis
 from PIL import Image
 from tqdm import tqdm
@@ -525,91 +527,85 @@ def run_post_processing(run_dir, base_zoom, scheduler, clean_intermediate, cogs,
 
     dask.config.set(dask_config)
     
-    if scheduler:
-        client = Client(scheduler)
-        logger.info(f"Connected to Dask scheduler at {scheduler}")
-    else:
-        client = Client() # Local cluster
-        logger.info(f"Started local Dask cluster: {client.dashboard_link}")
+    with get_dask_client(scheduler) as client:
+        nc_dir = run_dir / "zarr"
 
-    nc_dir = run_dir / "zarr"
+        base_zoom_tiles = list(nc_dir.glob(f"tile_{base_zoom}_*.zarr"))
+        if not base_zoom_tiles:
+            logger.warning(f"No tiles found for base zoom {base_zoom}")
+            return
 
-    base_zoom_tiles = list(nc_dir.glob(f"tile_{base_zoom}_*.zarr"))
-    if not base_zoom_tiles:
-        logger.warning(f"No tiles found for base zoom {base_zoom}")
-        return
+        # Every tile at this zoom has the same schema (same data variable name,
+        # same set of bands -- see the band naming contract at the top of this
+        # module), so just the first tile is opened to detect it; this is not a
+        # statistical sample like calculate_robust_max's tile sampling below.
+        with xr.open_zarr(base_zoom_tiles[0]) as ds:
+            # render_tile_task (renderer.py) names the saved Zarr variable
+            # "metrics" for the multi-band path, or value_column/"counts" for the
+            # single-band/category_column path -- var_name threads this detected
+            # name through every function below that needs to open a tile's Zarr
+            # dataset, since the variable name isn't fixed across configs.
+            actual_var = _detect_zarr_var_name(ds.data_vars)
+            # render_tile_task always labels the 'band' dimension with real
+            # coordinate values, even for the single-band path (e.g. ['counts']
+            # or [value_column]) -- every tile has at least one named band.
+            bands = ds[actual_var].coords["band"].values.tolist()
 
-    # Every tile at this zoom has the same schema (same data variable name,
-    # same set of bands -- see the band naming contract at the top of this
-    # module), so just the first tile is opened to detect it; this is not a
-    # statistical sample like calculate_robust_max's tile sampling below.
-    with xr.open_zarr(base_zoom_tiles[0]) as ds:
-        # render_tile_task (renderer.py) names the saved Zarr variable
-        # "metrics" for the multi-band path, or value_column/"counts" for the
-        # single-band/category_column path -- var_name threads this detected
-        # name through every function below that needs to open a tile's Zarr
-        # dataset, since the variable name isn't fixed across configs.
-        actual_var = _detect_zarr_var_name(ds.data_vars)
-        # render_tile_task always labels the 'band' dimension with real
-        # coordinate values, even for the single-band path (e.g. ['counts']
-        # or [value_column]) -- every tile has at least one named band.
-        bands = ds[actual_var].coords["band"].values.tolist()
+        logger.info(f"Detected bands to postprocess: {bands}")
 
-    logger.info(f"Detected bands to postprocess: {bands}")
+        # Step 1: Run Zarr aggregation once to populate parent Zarr folders for lower zoom levels
+        aggregate_pyramid(run_dir, base_zoom, client, var_name=actual_var)
 
-    # Step 1: Run Zarr aggregation once to populate parent Zarr folders for lower zoom levels
-    aggregate_pyramid(run_dir, base_zoom, client, var_name=actual_var)
-
-    # Step 2: Loop over each band to calculate robust max and render PNG pyramids
-    for band in bands:
-        logger.info(f"--- Processing Band: {band} ---")
-        band_log_scale = log_scale
-        band_colormap = colormap_name
+        # Step 2: Loop over each band to calculate robust max and render PNG pyramids
+        for band in bands:
+            logger.info(f"--- Processing Band: {band} ---")
+            band_log_scale = log_scale
+            band_colormap = colormap_name
         
-        # Read style configuration for this specific band if specified
-        if band and "style" in config and band in config["style"]:
-            band_style = config["style"][band]
-            band_colormap = band_style.get("colormap", colormap_name)
-            band_log_scale = band_style.get("log_scale", log_scale)
-        elif band and band.startswith(COUNT_METRIC_PREFIXES):
-            band_colormap = "oslo"
-            band_log_scale = True
-        elif band and band.startswith(MEAN_METRIC_PREFIXES):
-            band_colormap = "plasma"
-            band_log_scale = False
+            # Read style configuration for this specific band if specified
+            if band and "style" in config and band in config["style"]:
+                band_style = config["style"][band]
+                band_colormap = band_style.get("colormap", colormap_name)
+                band_log_scale = band_style.get("log_scale", log_scale)
+            elif band and band.startswith(COUNT_METRIC_PREFIXES):
+                band_colormap = "oslo"
+                band_log_scale = True
+            elif band and band.startswith(MEAN_METRIC_PREFIXES):
+                band_colormap = "plasma"
+                band_log_scale = False
 
-        # Define Colormap
-        if hasattr(crameri, band_colormap):
-            subset_colors = getattr(crameri, band_colormap)(np.linspace(0.2 if band_colormap == "oslo" else 0.0, 1.0, 256))
-            base_cmap = mcolors.LinearSegmentedColormap.from_list("crameri_subset", subset_colors)
-        else:
-            base_cmap = plt.get_cmap(band_colormap)
+            # Define Colormap
+            if hasattr(crameri, band_colormap):
+                subset_colors = getattr(crameri, band_colormap)(np.linspace(0.2 if band_colormap == "oslo" else 0.0, 1.0, 256))
+                base_cmap = mcolors.LinearSegmentedColormap.from_list("crameri_subset", subset_colors)
+            else:
+                base_cmap = plt.get_cmap(band_colormap)
         
-        n_colors = 256
-        colors_array = base_cmap(np.linspace(0, 1, n_colors))
-        min_alpha = 0.0 if band_colormap != "oslo" else 0.2
-        alphas = np.linspace(min_alpha, 1.0, n_colors)
-        colors_array[:, 3] = alphas
-        cmap = mcolors.ListedColormap(colors_array)
-        logger.info(f"Band {band}: colormap={band_colormap}, log_scale={band_log_scale}")
+            n_colors = 256
+            colors_array = base_cmap(np.linspace(0, 1, n_colors))
+            min_alpha = 0.0 if band_colormap != "oslo" else 0.2
+            alphas = np.linspace(min_alpha, 1.0, n_colors)
+            colors_array[:, 3] = alphas
+            cmap = mcolors.ListedColormap(colors_array)
+            logger.info(f"Band {band}: colormap={band_colormap}, log_scale={band_log_scale}")
 
-        # Render Base Zoom PNGs
-        global_max = calculate_robust_max(nc_dir, base_zoom, var_name=actual_var, band=band)
-        process_zoom_level(run_dir, base_zoom, cmap, global_max, client, var_name=actual_var, band=band, log_scale=band_log_scale)
+            # Render Base Zoom PNGs
+            global_max = calculate_robust_max(nc_dir, base_zoom, var_name=actual_var, band=band)
+            process_zoom_level(run_dir, base_zoom, cmap, global_max, client, var_name=actual_var, band=band, log_scale=band_log_scale)
         
-        # Render lower zooms PNGs
-        render_pyramid_pngs(run_dir, base_zoom, cmap, client, var_name=actual_var, band=band, log_scale=band_log_scale)
+            # Render lower zooms PNGs
+            render_pyramid_pngs(run_dir, base_zoom, cmap, client, var_name=actual_var, band=band, log_scale=band_log_scale)
 
-    # Step 3: Export multi-band COGs
-    if cogs:
-        export_cogs(run_dir, base_zoom, client, var_name=actual_var)
+        # Step 3: Export multi-band COGs
+        if cogs:
+            export_cogs(run_dir, base_zoom, client, var_name=actual_var)
 
-    # Step 4: Cleanup Intermediate Zarr Files
-    if clean_intermediate:
-        logger.info("Cleaning up intermediate Zarr files...")
-        for nc in nc_dir.glob("tile_*.zarr"):
-            parts = nc.name.split("_")
-            z = int(parts[1])
-            if z < base_zoom:
-                shutil.rmtree(nc)
-        logger.info("Cleanup complete.")
+        # Step 4: Cleanup Intermediate Zarr Files
+        if clean_intermediate:
+            logger.info("Cleaning up intermediate Zarr files...")
+            for nc in nc_dir.glob("tile_*.zarr"):
+                parts = nc.name.split("_")
+                z = int(parts[1])
+                if z < base_zoom:
+                    shutil.rmtree(nc)
+            logger.info("Cleanup complete.")
