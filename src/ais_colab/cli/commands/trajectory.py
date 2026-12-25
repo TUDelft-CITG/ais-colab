@@ -4,14 +4,8 @@ import tomllib
 
 import click
 
-from ...dask_utils import get_dask_client
-from ...preprocessing import (
-    TrajectoryInputError,
-    run_linestring_generation,
-    run_outlier_filtering,
-    run_segment_generation,
-    run_trajectory_computation,
-)
+from ais_colab.dask_utils import get_dask_client
+from ais_colab.pipeline.trajectory.compute import TrajectoryInputError, run_linestring_generation, run_outlier_filtering, run_segment_generation, run_trajectory_computation
 from ..common import _default_output_path
 
 @click.group(name="trajectory")

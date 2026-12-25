@@ -113,7 +113,7 @@ def test_command_options_match_signature(command, target, tmp_path, monkeypatch)
     input_file = tmp_path / "input.parquet"
     input_file.touch()
     calls = []
-    monkeypatch.setattr(f"ais_colab.cli.commands.pipeline.{target}", lambda *args, **kwargs: calls.append(args))
+    monkeypatch.setattr(f"ais_colab.cli.commands.render.{target}", lambda *args, **kwargs: calls.append(args))
     args = [a.format(input=input_file, dir=tmp_path) for a in command]
     result = CliRunner().invoke(cli, args)
     assert result.exit_code == 0, (result.output, result.exception)

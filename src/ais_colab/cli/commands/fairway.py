@@ -3,8 +3,8 @@ from pathlib import Path
 
 import click
 
-from ...rws import run_rws_centerline
-from ...usace import run_usace_centerline
+from ais_colab.pipeline.fairway.rws import run_rws_centerline
+from ais_colab.pipeline.fairway.usace import run_usace_centerline
 
 
 def _parse_bbox(value: str | None, option: str) -> tuple | None:

@@ -8,9 +8,9 @@ import geopandas as gpd
 import dask
 import dask.dataframe as dd
 
-from .features import calculate_kinematic_features_pandas
+from ais_colab.pipeline.trajectory.features import calculate_kinematic_features_pandas
 
-from .. import _hull
+from ais_colab import _hull
 
 logger = logging.getLogger(__name__)
 

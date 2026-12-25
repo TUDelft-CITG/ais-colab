@@ -28,8 +28,8 @@ import pandas as pd
 from shapely.geometry import LineString, MultiLineString
 from shapely.ops import linemerge
 
-from .fairway import FairwayAxis
-from .vector_io import write_vector
+from ais_colab.pipeline.fairway import FairwayAxis
+from ais_colab.vector_io import write_vector
 
 logger = logging.getLogger(__name__)
 

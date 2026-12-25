@@ -3,7 +3,7 @@ import geopandas as gpd
 import pandas as pd
 import pytest
 
-from ais_colab.moving_dask.trajectory import trajectorize_dataframe
+from ais_colab.pipeline.trajectory.segmentation import trajectorize_dataframe
 
 
 @pytest.mark.parametrize("partition_method", ["vessel", "spatiotemporal"])

@@ -12,7 +12,7 @@ from .commands.behavior import behavior
 from .commands.convert import convert
 from .commands.events import events
 from .commands.fairway import fairway
-from .commands.pipeline import analyze_passage, postprocess, preprocess, render
+from .commands.render import analyze_passage, postprocess, preprocess, render
 from .commands.trajectory import trajectory
 
 # Suppress specific, known-noisy warnings that don't indicate real problems

@@ -41,7 +41,7 @@ from sklearn.preprocessing import StandardScaler
 import umap
 from umap.umap_ import nearest_neighbors
 
-from .preprocessing import build_vessel_mapping, get_vessel_group
+from ais_colab.pipeline.vessels import build_vessel_mapping, get_vessel_group
 
 logger = logging.getLogger(__name__)
 
@@ -80,7 +80,7 @@ VESSEL_GROUPS = (
     "Not Available",
 )
 
-_DEFAULT_VESSEL_GROUPS_JSON = Path(__file__).resolve().parent / "data" / "vessel_groups.json"
+_DEFAULT_VESSEL_GROUPS_JSON = Path(__file__).resolve().parents[2] / "data" / "vessel_groups.json"
 
 
 def map_shiptype_to_category(shiptype_series: pd.Series) -> pd.Series:

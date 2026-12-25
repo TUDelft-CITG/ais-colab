@@ -18,8 +18,8 @@ import geopandas as gpd
 import pandas as pd
 from shapely.geometry import LineString
 
-from .crossings import N_LOC_BINS, bin_segment_geometry
-from .vector_io import CRS_LONLAT, CRS_METRIC, read_vector, write_vector
+from ais_colab.pipeline.crossings import N_LOC_BINS, bin_segment_geometry
+from ais_colab.vector_io import CRS_LONLAT, CRS_METRIC, read_vector, write_vector
 
 logger = logging.getLogger(__name__)
 

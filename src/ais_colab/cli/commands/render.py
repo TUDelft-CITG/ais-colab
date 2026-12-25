@@ -3,10 +3,10 @@ from pathlib import Path
 
 import click
 
-from ...analysis import run_passage_analysis
-from ...postprocessing import run_post_processing
-from ...preprocessing import run_preprocessing
-from ...renderer import run_rendering
+from ais_colab.pipeline.analysis import run_passage_analysis
+from ais_colab.pipeline.render.postprocessing import run_post_processing
+from ais_colab.pipeline.render.preprocess import run_preprocessing
+from ais_colab.pipeline.render.renderer import run_rendering
 from ..common import _default_output_path
 
 @click.command()

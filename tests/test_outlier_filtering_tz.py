@@ -3,7 +3,7 @@ Regression test: run_outlier_filtering used to crash on tz-aware timestamps.
 
 `gdf[time_col].values.astype('datetime64[s]')` returns an object array of
 Timestamps (not numpy datetime64) when the column is tz-aware, and the
-subsequent `.astype('float64')` raises. add_hilbert_index (moving_dask/
+subsequent `.astype('float64')` raises. add_hilbert_index (pipeline/trajectory/
 trajectory.py) already handled this by stripping tz first; run_outlier_filtering
 did not.
 """
@@ -11,7 +11,8 @@ import geopandas as gpd
 import pandas as pd
 import pytest
 
-from ais_colab.preprocessing import run_outlier_filtering, strip_tz_and_epoch_seconds
+from ais_colab.pipeline.trajectory.compute import run_outlier_filtering
+from ais_colab.pipeline.cleaning import strip_tz_and_epoch_seconds
 
 
 def _make_points_gdf(tz):

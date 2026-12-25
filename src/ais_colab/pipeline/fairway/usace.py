@@ -18,8 +18,8 @@ import numpy as np
 from scipy.interpolate import splev, splprep
 from shapely.geometry import LineString
 
-from .fairway import FairwayAxis, get_utm_crs_for_lon_lat
-from .vector_io import write_vector
+from ais_colab.pipeline.fairway import FairwayAxis, get_utm_crs_for_lon_lat
+from ais_colab.vector_io import write_vector
 
 logger = logging.getLogger(__name__)
 

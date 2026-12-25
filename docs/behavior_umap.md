@@ -1,6 +1,6 @@
 # Behavioral Window Extraction, UMAP Embedding & Anomaly Detection
 
-The `ais_colab.behavior` module implements an explicit, multi-step pipeline for direction-agnostic vessel behavior analysis, 2D UMAP embedding, hierarchical density clustering, and local/global anomaly detection.
+The `ais_colab.pipeline.behavior.core` module implements an explicit, multi-step pipeline for direction-agnostic vessel behavior analysis, 2D UMAP embedding, hierarchical density clustering, and local/global anomaly detection.
 
 Based on methodology by Jessica van den Heuvel (MSc Thesis, TU Delft, 2024), Van Engelen (2023), and Rong et al. (2024), and on work by Solange van der Werff (TU Delft, "Merging Multiple Perspectives to Extend Views on Nautical Systems").
 

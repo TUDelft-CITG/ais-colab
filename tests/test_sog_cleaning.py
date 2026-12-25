@@ -13,7 +13,7 @@ import math
 import numpy as np
 import pytest
 
-from ais_colab.preprocessing import clean_sog, SOG_CAP_KNOTS
+from ais_colab.pipeline.cleaning import clean_sog, SOG_CAP_KNOTS
 
 
 def test_raw_units_rescales_legitimate_high_speed():

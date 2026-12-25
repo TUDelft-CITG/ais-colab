@@ -3,7 +3,7 @@ from pathlib import Path
 
 import click
 
-from ...preprocessing import run_csv_conversion, run_ndjson_conversion, run_wkb_conversion
+from ais_colab.pipeline.convert import run_csv_conversion, run_ndjson_conversion, run_wkb_conversion
 from ..common import _default_output_path
 
 @click.group(name="convert")

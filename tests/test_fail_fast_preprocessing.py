@@ -11,7 +11,8 @@ import geopandas as gpd
 import pandas as pd
 import pytest
 
-from ais_colab.preprocessing import build_vessel_mapping, run_segment_generation
+from ais_colab.pipeline.vessels import build_vessel_mapping
+from ais_colab.pipeline.trajectory.compute import run_segment_generation
 
 
 def _write_json(tmp_path, data):

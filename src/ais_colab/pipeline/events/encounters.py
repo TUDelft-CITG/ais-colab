@@ -10,9 +10,9 @@ import pyproj
 import dask
 from dask.distributed import Client
 
-from ais_colab.fairway import FairwayAxis, get_utm_crs_for_lon_lat
-from ais_colab.preprocessing import to_utc_datetime
-from ais_colab.crossings import segment_start_end_coords
+from ais_colab.pipeline.fairway import FairwayAxis, get_utm_crs_for_lon_lat
+from ais_colab.pipeline.cleaning import to_utc_datetime
+from ais_colab.pipeline.crossings import segment_start_end_coords
 from ais_colab.dask_utils import get_dask_client
 from ais_colab.vector_io import empty_geodataframe, to_lonlat_crs, write_vector
 from .common import SEGMENT_VESSEL_COLS, _require_columns
