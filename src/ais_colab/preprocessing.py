@@ -19,7 +19,7 @@ from .archive import is_encrypted_zip, find_zip_password, iter_zip_member_lines
 from .dask_utils import get_dask_client
 from .data_loader import detect_hive_partitioning
 from .vector_io import write_vector
-from .moving_dask.trajectory import filter_speed_outliers, DEFAULT_OUTLIER_V_MAX, DEFAULT_OUTLIER_D_MIN
+from .moving_dask.trajectory import filter_speed_outliers, trajectorize_dataframe, DEFAULT_OUTLIER_V_MAX, DEFAULT_OUTLIER_D_MIN
 
 logger = logging.getLogger(__name__)
 
@@ -1057,3 +1057,90 @@ def run_segment_generation(
     write_vector(gdf_segments, output_file)
     logger.info("Segment generation complete!")
 
+
+class TrajectoryInputError(ValueError):
+    """The input of a trajectory computation is not usable."""
+
+
+def run_trajectory_computation(
+    input_file: Path,
+    output_file: Path,
+    vessel_id_col: str = "mmsi",
+    time_col: str = "base_date_time",
+    x_col: str = "longitude",
+    y_col: str = "latitude",
+    shuffle_backend: str = "disk",
+    n_partitions: int = 128,
+    input_crs: str = "EPSG:4326",
+    gap_threshold_hours: float = 1.0,
+    partition_method: str = "vessel",
+    hilbert_p: int = 16,
+    epoch_time: bool = False,
+    exclude_moored: bool = False,
+    status_col: str = "status",
+) -> None:
+    """
+    Segment the points of a GeoParquet dataset into trips, add kinematic features
+    and write the result to GeoParquet. Uses the active Dask scheduler.
+    """
+    logger.info(f"Reading input from {input_file}...")
+    read_kwargs = {
+        "gather_spatial_partitions": False,
+        "calculate_divisions": False,
+        "split_row_groups": 250,
+    }
+    partitioning = detect_hive_partitioning(Path(input_file))
+    if partitioning is not None:
+        read_kwargs["dataset"] = {"partitioning": partitioning}
+
+    try:
+        ddf = dask_geopandas.read_parquet(input_file, **read_kwargs)
+    except Exception as exc:
+        raise TrajectoryInputError(
+            f"Input {input_file} must be a GeoParquet dataset readable by dask_geopandas."
+        ) from exc
+
+    if not isinstance(ddf, dask_geopandas.GeoDataFrame):
+        raise TrajectoryInputError(
+            f"Input {input_file} must be a GeoParquet dataset readable by dask_geopandas."
+        )
+
+    # Standardize geometry column name to 'geometry' if a different name (e.g. 'geom') was used
+    if hasattr(ddf, "geometry") and ddf.geometry.name != "geometry":
+        ddf = ddf.rename_geometry("geometry")
+
+    # Drop empty coordinates immediately so they don't distort spatial partitioning/Hilbert divisions
+    ddf = ddf.dropna(subset=[x_col, y_col])
+
+    if exclude_moored:
+        if status_col not in ddf.columns:
+            raise TrajectoryInputError(
+                f"--exclude-moored requires a '{status_col}' column, which was not found in the input."
+            )
+        logger.info(f"Excluding moored points (status column '{status_col}' == '5')...")
+        ddf = ddf[ddf[status_col].astype(str) != "5"]
+
+    # Run pipeline
+    res_ddf = trajectorize_dataframe(
+        ddf=ddf,
+        vessel_id_col=vessel_id_col,
+        time_col=time_col,
+        x_col=x_col,
+        y_col=y_col,
+        gap_threshold_hours=gap_threshold_hours,
+        shuffle_backend=shuffle_backend,
+        n_partitions=n_partitions,
+        input_crs=input_crs,
+        partition_method=partition_method,
+        hilbert_p=hilbert_p,
+        dataset_path=input_file
+    )
+
+    if epoch_time:
+        logger.info("Normalizing timestamps to epoch-relative (start at 1970-01-01)...")
+        res_ddf = res_ddf.map_partitions(normalize_to_epoch, time_col=time_col, meta=res_ddf._meta)
+
+    logger.info(f"Saving trajectorized dataset to {output_file}...")
+    res_ddf = res_ddf.reset_index(drop=True)
+    res_ddf.to_parquet(output_file, overwrite=True)
+    logger.info("Trajectorization complete!")
