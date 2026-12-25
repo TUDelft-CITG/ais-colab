@@ -118,3 +118,31 @@ def test_command_options_match_signature(command, target, tmp_path, monkeypatch)
     result = CliRunner().invoke(cli, args)
     assert result.exit_code == 0, (result.output, result.exception)
     assert len(calls) == 1
+
+
+def test_fairway_build_us_centerline_writes_clipped_line(tmp_path):
+    import geopandas as gpd
+
+    markers = gpd.GeoDataFrame(
+        {"RIVER_NAME": ["MOCK-RIVER"] * 5, "MILE": [10.0, 11.0, 12.0, 13.0, 14.0]},
+        geometry=gpd.points_from_xy([-91.0, -91.0, -91.0, -91.0, -91.0], [30.00, 30.01, 30.02, 30.03, 30.04]),
+        crs="EPSG:4326",
+    )
+    markers_file = tmp_path / "markers.gpkg"
+    markers.to_file(markers_file)
+    output = tmp_path / "out" / "centerline.gpkg"
+
+    args = ["fairway", "build-us-centerline", str(markers_file), "-o", str(output),
+            "--river-name", "MOCK-RIVER", "--clip-bbox=-92,29,-90,31"]
+    result = CliRunner().invoke(cli, args)
+
+    assert result.exit_code == 0, (result.output, result.exception)
+    assert len(gpd.read_file(output)) == 1
+
+
+def test_fairway_build_us_centerline_rejects_short_bbox(tmp_path):
+    markers_file = tmp_path / "markers.gpkg"
+    markers_file.touch()
+    args = ["fairway", "build-us-centerline", str(markers_file), "-o", str(tmp_path / "c.gpkg"), "--clip-bbox", "1,2,3"]
+    result = CliRunner().invoke(cli, args)
+    assert "clip-bbox must have 4" in str(result.exception)
