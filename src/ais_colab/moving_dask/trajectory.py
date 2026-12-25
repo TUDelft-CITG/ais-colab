@@ -373,6 +373,10 @@ def process_single_vessel_partition(
     """
     has_halo_col = '_is_halo' in df.columns
 
+    # The disk shuffle returns plain DataFrames, restore the GeoDataFrame so the result stays writable
+    if 'geometry' in df.columns and not isinstance(df, gpd.GeoDataFrame):
+        df = gpd.GeoDataFrame(df, geometry='geometry')
+
     # Filter out points with missing coordinates for trajectory processing
     df = df.dropna(subset=[x_col, y_col])
 
