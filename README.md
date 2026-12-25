@@ -351,12 +351,15 @@ Estimates based on **Marine Cadastre** AIS data (https://hub.marinecadastre.gov/
 
 ## Project Structure
 
-- `src/`: Source code modules.
-    - `data_loader.py`: Data loading logic.
-    - `renderer.py`: Rendering and export logic.
-- `visualize_tracks.py`: Main entry point.
-- `preprocess.py`: Data preprocessing script.
-- `config.toml`: Configuration file.
+- `src/ais_colab/`: the Python package.
+    - `cli/`: command line interface, one module per command group in `cli/commands/`.
+    - `events/`: encounter, line crossing and polygon entry/exit detection.
+    - `moving_dask/`: trajectory segmentation and kinematic features.
+    - `preprocessing.py`: data conversion and trajectory processing.
+    - `renderer.py`, `postprocessing.py`: tile rendering and export.
+- `tests/`: test suite.
+- `docs/`: design and methodology notes.
+- `config.toml`: default rendering configuration.
 
 ## References & Previous Work
 

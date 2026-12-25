@@ -29,6 +29,7 @@ from shapely.geometry import LineString, MultiLineString
 from shapely.ops import linemerge
 
 from .fairway import FairwayAxis
+from .vector_io import write_vector
 
 logger = logging.getLogger(__name__)
 
@@ -386,3 +387,26 @@ def build_rws_fairway(
         fairway_name=display_name,
         chainage_start_m=chainage_start_m,
     )
+
+
+def run_rws_centerline(
+    output_file: Path,
+    fairway_id: int | None = None,
+    river_name: str | None = None,
+    bbox: tuple | None = None,
+    metric_crs: str = "EPSG:28992",
+    input_file: Path | None = None,
+) -> None:
+    """Construct a metric centerline from Rijkswaterstaat fairway sections and save it."""
+    axis = build_rws_fairway(
+        data=input_file,
+        fairway_id=fairway_id,
+        river_name=river_name,
+        bbox=bbox,
+        metric_crs=metric_crs,
+    )
+    gdf = axis.to_geodataframe(crs=metric_crs)
+    output_file.parent.mkdir(parents=True, exist_ok=True)
+    logger.info(f"Saving continuous metric fairway centerline ({axis.fairway_name}, length={gdf['length_km'].iloc[0]} km) to {output_file}...")
+    write_vector(gdf, output_file)
+    logger.info("RWS Fairway centerline processing complete.")

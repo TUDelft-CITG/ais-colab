@@ -311,8 +311,8 @@ def test_extract_windows_passes_slurm_settings(tmp_path: Path, monkeypatch):
     path = tmp_path / "points.parquet"
     path.touch()
     calls = []
-    monkeypatch.setattr("ais_colab.cli.get_dask_client", lambda scheduler, **kwargs: calls.append(kwargs) or nullcontext())
-    monkeypatch.setattr("ais_colab.cli.run_extract_windows", lambda **kwargs: None)
+    monkeypatch.setattr("ais_colab.cli.commands.behavior.get_dask_client", lambda scheduler, **kwargs: calls.append(kwargs) or nullcontext())
+    monkeypatch.setattr("ais_colab.cli.commands.behavior.run_extract_windows", lambda **kwargs: None)
     args = ["behavior", "extract-windows", str(path), "-o", str(tmp_path / "w.parquet"), "--queue", "genoa", "--interface", "eth0"]
     result = CliRunner().invoke(cli, args)
     assert result.exit_code == 0, result.output

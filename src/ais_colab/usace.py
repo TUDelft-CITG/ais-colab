@@ -19,6 +19,7 @@ from scipy.interpolate import splev, splprep
 from shapely.geometry import LineString
 
 from .fairway import FairwayAxis, get_utm_crs_for_lon_lat
+from .vector_io import write_vector
 
 logger = logging.getLogger(__name__)
 
@@ -92,3 +93,28 @@ def build_usace_fairway(
         fairway_name=river_name,
         chainage_start_m=chainage_start_m,
     )
+
+
+def run_usace_centerline(
+    markers_file: Path,
+    output_file: Path,
+    river_name: str = "MISSISSIPPI-LO",
+    metric_crs: str = "EPSG:32615",
+    clip_bbox: tuple | None = None,
+    spline_sample_interval_m: float = 50.0,
+    spline_smoothing: float = 5000.0,
+) -> None:
+    """Fit a metric fairway centerline from USACE River Mile Markers and save it."""
+    logger.info(f"Loading USACE mile markers from {markers_file} (river={river_name})...")
+    axis = build_usace_fairway(
+        markers_file,
+        river_name=river_name,
+        metric_crs=metric_crs,
+        spline_sample_interval_m=spline_sample_interval_m,
+        spline_smoothing=spline_smoothing,
+    )
+    gdf = axis.to_geodataframe(crs=metric_crs, clip_bbox=clip_bbox)
+    output_file.parent.mkdir(parents=True, exist_ok=True)
+    logger.info(f"Saving continuous metric fairway centerline ({axis.fairway_name}, length={gdf['length_km'].iloc[0]} km) to {output_file}...")
+    write_vector(gdf, output_file)
+    logger.info("Fairway centerline preprocessing complete.")
