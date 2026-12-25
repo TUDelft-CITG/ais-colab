@@ -8,7 +8,7 @@ https://noaaocm.blob.core.windows.net/ais/csv2/csv2026/ais-2026-03-31.csv.zst
 
 Workflow:
 1. Extract or stream AIS points for a Mississippi River reach (e.g. Baton Rouge - New Orleans).
-2. Trajectorize fixes into voyages per vessel (using moving_dask / trajectorize_dataframe).
+2. Trajectorize fixes into voyages per vessel (using pipeline.trajectory / trajectorize_dataframe).
 3. Generate point-pair line segments with kinematic attributes.
 4. Detect encounters using spatio-temporal indexing (time binning + Shapely STRtree).
 5. Output encounter statistics and export to GeoParquet and GeoJSON.
@@ -26,9 +26,9 @@ import pandas as pd
 import numpy as np
 import shapely
 
-from ais_colab.moving_dask.trajectory import trajectorize_dataframe
-from ais_colab.events import detect_encounters, generate_encounter_timeseries
-from ais_colab.fairway import FairwayAxis
+from ais_colab.pipeline.trajectory.segmentation import trajectorize_dataframe
+from ais_colab.pipeline.events import detect_encounters, generate_encounter_timeseries
+from ais_colab.pipeline.fairway import FairwayAxis
 
 logging.basicConfig(
     level=logging.INFO,

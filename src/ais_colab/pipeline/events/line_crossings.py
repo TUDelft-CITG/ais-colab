@@ -5,7 +5,7 @@ import pandas as pd
 import numpy as np
 from shapely.geometry import MultiPoint
 
-from ais_colab.crossings import (
+from ais_colab.pipeline.crossings import (
     add_line_direction_vectors,
     classify_crossing_direction,
     crossing_points_and_fractions,

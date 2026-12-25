@@ -44,10 +44,10 @@ import pandas as pd
 import shapely
 from shapely.geometry import LineString, Point
 
-from ais_colab.events import detect_encounters, generate_encounter_timeseries, extract_stationary_vessels
-from ais_colab.fairway import FairwayAxis
-from ais_colab.preprocessing import get_vessel_group
-from ais_colab.rws import (
+from ais_colab.pipeline.events import detect_encounters, generate_encounter_timeseries, extract_stationary_vessels
+from ais_colab.pipeline.fairway import FairwayAxis
+from ais_colab.pipeline.vessels import get_vessel_group
+from ais_colab.pipeline.fairway.rws import (
     build_rws_fairway,
     fetch_rws_fairway_sections,
     fetch_rws_kilometer_markers,

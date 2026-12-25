@@ -353,10 +353,14 @@ Estimates based on **Marine Cadastre** AIS data (https://hub.marinecadastre.gov/
 
 - `src/ais_colab/`: the Python package.
     - `cli/`: command line interface, one module per command group in `cli/commands/`.
-    - `events/`: encounter, line crossing and polygon entry/exit detection.
-    - `moving_dask/`: trajectory segmentation and kinematic features.
-    - `preprocessing.py`: data conversion and trajectory processing.
-    - `renderer.py`, `postprocessing.py`: tile rendering and export.
+    - `pipeline/`: the algorithms, usable from Python.
+        - `convert.py`: raw AIS data to GeoParquet.
+        - `trajectory/`: trip segmentation and kinematic features.
+        - `events/`: encounter, line crossing and polygon entry/exit detection.
+        - `fairway/`: fairway axes from USACE and Rijkswaterstaat data.
+        - `behavior/`: behavioral windows, UMAP embedding and point cloud export.
+        - `render/`: tile rendering and postprocessing.
+    - `vector_io.py`, `data_loader.py`, `dask_utils.py`, `archive.py`: shared helpers.
 - `tests/`: test suite.
 - `docs/`: design and methodology notes.
 - `config.toml`: default rendering configuration.

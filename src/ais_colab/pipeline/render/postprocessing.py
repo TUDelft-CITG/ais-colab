@@ -17,7 +17,7 @@ import rioxarray
 import xarray as xr
 from dask.distributed import as_completed
 
-from .dask_utils import get_dask_client
+from ais_colab.dask_utils import get_dask_client
 from datashader.colors import viridis
 from PIL import Image
 from tqdm import tqdm

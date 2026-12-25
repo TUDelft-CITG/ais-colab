@@ -18,6 +18,7 @@ import hashlib
 import logging
 import pickle
 import time
+from importlib.resources import files
 from pathlib import Path
 from typing import Optional
 
@@ -41,7 +42,7 @@ from sklearn.preprocessing import StandardScaler
 import umap
 from umap.umap_ import nearest_neighbors
 
-from .preprocessing import build_vessel_mapping, get_vessel_group
+from ais_colab.pipeline.vessels import build_vessel_mapping, get_vessel_group
 
 logger = logging.getLogger(__name__)
 
@@ -80,12 +81,12 @@ VESSEL_GROUPS = (
     "Not Available",
 )
 
-_DEFAULT_VESSEL_GROUPS_JSON = Path(__file__).resolve().parent / "data" / "vessel_groups.json"
+_DEFAULT_VESSEL_GROUPS_JSON = files("ais_colab") / "data" / "vessel_groups.json"
 
 
 def map_shiptype_to_category(shiptype_series: pd.Series) -> pd.Series:
     """Map AIS ship type codes to Marine Cadastre vessel groups using ``data/vessel_groups.json``."""
-    mapping = build_vessel_mapping(_DEFAULT_VESSEL_GROUPS_JSON) if _DEFAULT_VESSEL_GROUPS_JSON.exists() else {}
+    mapping = build_vessel_mapping(_DEFAULT_VESSEL_GROUPS_JSON)
     return shiptype_series.map(lambda st: get_vessel_group(st, mapping))
 
 

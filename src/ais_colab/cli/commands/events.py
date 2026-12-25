@@ -3,7 +3,7 @@ from pathlib import Path
 
 import click
 
-from ...events import run_encounter_detection, run_line_crossing_detection, run_polygon_entry_exit_detection
+from ais_colab.pipeline.events import run_encounter_detection, run_line_crossing_detection, run_polygon_entry_exit_detection
 from ..common import _default_output_path
 
 @click.group(name="events")

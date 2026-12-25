@@ -20,8 +20,8 @@ from dask.distributed import get_client, wait
 from rasterio.transform import from_bounds
 
 # Import from src modules
-from .dask_utils import get_dask_client
-from .data_loader import load_and_process_data
+from ais_colab.dask_utils import get_dask_client
+from ais_colab.data_loader import load_and_process_data
 
 logger = logging.getLogger(__name__)
 

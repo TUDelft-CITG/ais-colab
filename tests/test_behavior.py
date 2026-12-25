@@ -12,7 +12,7 @@ from click.testing import CliRunner
 from ais_colab.cli import cli
 from shapely.geometry import box
 
-from ais_colab.behavior import (
+from ais_colab.pipeline.behavior.core import (
     BEHAVIOR_FEATURE_COLS,
     _resolve_lof_contamination,
     compute_and_save_knn,
@@ -23,7 +23,7 @@ from ais_colab.behavior import (
     run_umap_and_anomalies,
     run_umap_behavior,
 )
-from ais_colab.pointcloud import export_behavior_pointcloud, write_las
+from ais_colab.pipeline.behavior.pointcloud import export_behavior_pointcloud, write_las
 
 
 def _make_synthetic_ais_points(n_vessels: int = 8, pings_per_vessel: int = 8) -> pd.DataFrame:

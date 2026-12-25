@@ -3,9 +3,9 @@ from pathlib import Path
 
 import click
 
-from ...behavior import compute_and_save_knn, run_aligned_umap, run_extract_windows, run_umap_behavior
-from ...dask_utils import get_dask_client
-from ...pointcloud import export_behavior_pointcloud
+from ais_colab.pipeline.behavior.core import compute_and_save_knn, run_aligned_umap, run_extract_windows, run_umap_behavior
+from ais_colab.dask_utils import get_dask_client
+from ais_colab.pipeline.behavior.pointcloud import export_behavior_pointcloud
 
 @click.group()
 def behavior():

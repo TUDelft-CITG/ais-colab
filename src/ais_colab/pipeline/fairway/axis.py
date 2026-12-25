@@ -28,7 +28,7 @@ import shapely
 from shapely.geometry import LineString
 from scipy.spatial import cKDTree
 
-from .vector_io import read_vector
+from ais_colab.vector_io import read_vector
 
 logger = logging.getLogger(__name__)
 
@@ -171,13 +171,13 @@ class FairwayAxis:
                 chainage_start_m=chainage_start_m,
             )
         else:
-            from .usace import build_usace_fairway
+            from ais_colab.pipeline.fairway.usace import build_usace_fairway
             return build_usace_fairway(gdf, river_name=river_name, metric_crs=metric_crs)
 
     @classmethod
     def from_mile_markers(cls, *args, **kwargs) -> "FairwayAxis":
         """Backwards compatibility wrapper delegating to usace.build_usace_fairway."""
-        from .usace import build_usace_fairway
+        from ais_colab.pipeline.fairway.usace import build_usace_fairway
         return build_usace_fairway(*args, **kwargs)
 
     def to_geodataframe(
