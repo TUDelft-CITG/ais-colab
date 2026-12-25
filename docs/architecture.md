@@ -10,6 +10,11 @@ The AIS Visualization pipeline is designed to process massive datasets (10GB+) o
 - **Click**: For a robust, composable Command Line Interface (CLI).
 - **GeoPandas & PyArrow**: For efficient spatial data handling and I/O.
 
+## Code Layout
+The command line interface is separate from the computation:
+- `ais_colab.cli` defines the arguments and options, chooses default output paths, starts the Dask client and calls into the library. It does not read, transform or write data.
+- The other modules hold the computation and I/O. They do not use Click, so they can also be called from Python or a notebook.
+
 ## Architectural Considerations
 
 ### 1. Spatial & Spatio-Temporal Partitioning
