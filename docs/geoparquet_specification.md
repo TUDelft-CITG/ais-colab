@@ -89,3 +89,38 @@ Files must follow the [GeoParquet 1.0 or 1.1 Specification](https://geoparquet.o
    * Anti-aliased web tile rasters with colormaps and dynamic transparency.
 6. **Cloud Optimized GeoTIFF**: `tiles/{z}/cog.tif`
    * Single or multi-band analytical COG with embedded overviews.
+
+---
+
+## 5. Variable Names and Attributes
+
+Derived data follows the [CF conventions](https://cfconventions.org/):
+
+- **Column name:** descriptive, lower case with underscores, without the unit (`speed_through_water`, not `speed_mps`).
+- **`units`:** a [UDUNITS](https://docs.unidata.ucar.edu/udunits/current/) string, such as `knot`, `m s-1`, `m`, `s` or `degree`. The unit of the source is kept where that is customary: speed over ground stays in `knot`, as in AIS. Statistics of a speed keep its unit. Speeds that this package derives from positions or travel times are in `m s-1`.
+- **Conversions:** may use [pint](https://pint.readthedocs.io/), but the stored `units` string is always UDUNITS syntax. pint does not read all of that syntax by itself (for example `m s-1`); [cf-xarray](https://cf-xarray.readthedocs.io/en/latest/units.html) adds it.
+- **`long_name`:** a description in words, for example how a speed was measured.
+- **`standard_name`:** the name from the CF standard name table, if there is one. Several variables can share it; `long_name` tells them apart.
+
+CF was made for NetCDF. In GeoParquet the attributes are stored as field metadata.
+
+| Column name | `standard_name` | `long_name` |
+|---|---|---|
+| `speed_over_ground` | `platform_speed_wrt_ground` | Speed over ground reported by the vessel |
+| `speed_from_positions` | `platform_speed_wrt_ground` | Speed over ground derived from successive positions |
+| `travel_speed` | `platform_speed_wrt_ground` | Edge length divided by travel time |
+| `speed_through_water` | `platform_speed_wrt_sea_water` | Speed relative to the water, corrected for the current |
+| `course_over_ground` | `platform_course` | Course over ground |
+
+The source columns of raw AIS data, described above, keep their own names. The derived data does not follow this convention yet ([issue #56](https://github.com/TUDelft-CITG/ais-colab/issues/56)).
+
+### 5.1 Names in other sources
+
+A variable can carry its names in other sources as extra attributes, one per source. These are our own attributes, not part of CF. A variable only gets such a name if the other source means the same quantity.
+
+| Column name | `noaa_name` (Marine Cadastre) | Note |
+|---|---|---|
+| `speed_over_ground` | `sog` | In `knot`, as in AIS |
+| `course_over_ground` | `cog` | |
+
+Older Marine Cadastre files write these names in upper case (`SOG`, `COG`).
