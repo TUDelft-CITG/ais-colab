@@ -13,6 +13,7 @@ from .commands.convert import convert
 from .commands.events import events
 from .commands.fairway import fairway
 from .commands.render import analyze_passage, postprocess, preprocess, render
+from .commands.speed_maps import speed_maps
 from .commands.trajectory import trajectory
 
 # Suppress specific, known-noisy warnings that don't indicate real problems
@@ -40,5 +41,5 @@ def cli():
     pass
 
 
-for command in (render, postprocess, preprocess, analyze_passage, convert, trajectory, events, fairway, behavior):
+for command in (render, postprocess, preprocess, analyze_passage, convert, trajectory, events, fairway, behavior, speed_maps):
     cli.add_command(command)
