@@ -58,6 +58,8 @@ Edge and reconstructed speeds contain implausibly high values. Check the distrib
 
 ![Speed profiles for both sailing directions along a passage line, drawn as stacked bars on an aerial image](images/velocity-profile.png)
 
+*Aerial photo: [Beeldmateriaal Nederland](https://www.beeldmateriaal.nl/) via [PDOK](https://www.pdok.nl/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/); speed profiles and legend added.*
+
 A passage line is a line across a fairway. For every short stretch of that line, the profile shows how many vessels crossed it, in which direction and at what speed.
 
 ### How to read the map
