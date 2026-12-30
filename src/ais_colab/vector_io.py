@@ -3,6 +3,7 @@ from pathlib import Path
 from typing import Iterable, Optional, Union
 
 import geopandas as gpd
+import pandas as pd
 
 logger = logging.getLogger(__name__)
 
@@ -24,6 +25,14 @@ def read_vector(path: Union[str, Path]) -> gpd.GeoDataFrame:
     if p.suffix.lower() in PARQUET_SUFFIXES:
         return gpd.read_parquet(p)
     return gpd.read_file(p)
+
+
+def read_table(path: Union[str, Path], columns: list) -> pd.DataFrame:
+    """Read columns of a table: Parquet (with or without geometry) or anything GDAL reads."""
+    p = Path(path)
+    if p.suffix.lower() in PARQUET_SUFFIXES:
+        return pd.read_parquet(p, columns=columns)
+    return gpd.read_file(p)[columns]
 
 
 def write_vector(gdf: gpd.GeoDataFrame, path: Union[str, Path], mkdir: bool = True) -> None:

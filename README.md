@@ -370,6 +370,8 @@ Estimates based on **Marine Cadastre** AIS data (https://hub.marinecadastre.gov/
 
 This project builds upon research and visualization techniques developed at TU Delft.
 
+- **Richtlijnen Vaarwegen 2020** (2020, second amended edition). *Rijkswaterstaat*. Design guidelines for waterways, locks and waiting areas; source of the definitions in [lock events](docs/lock_events.md). [Link](https://open.rijkswaterstaat.nl/@198385/richtlijnen-vaarwegen-2020-2e-gewijzigde)
+- **Lock capacity and traffic resistance of locks** (1975). C. Kooman and P. A. de Bruijn, *Rijkswaterstaat Communications* 22. Waiting, locking and left-behind time as parts of the transit time of a lock. [Link](https://repository.tudelft.nl/file/File_34323634-4c12-483b-adc2-39e7a4aa70b6)
 - **"The North Sea is ready for its close-up"** (2021). *TU Delft Stories*. [Link](https://www.tudelft.nl/en/2021/citg/hydraulic-engineering/the-north-sea-is-ready-for-its-close-up)
 - **Solange van der Werff** (PhD Candidate, TU Delft). Research on "Merging Multiple Perspectives to Extend Views on Nautical Systems", including high-resolution AIS visualization and safety monitoring.
 

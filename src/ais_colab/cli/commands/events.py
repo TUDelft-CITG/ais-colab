@@ -3,13 +3,19 @@ from pathlib import Path
 
 import click
 
-from ais_colab.pipeline.events import run_encounter_detection, run_line_crossing_detection, run_polygon_entry_exit_detection
+from ais_colab.pipeline.events import (
+    run_encounter_detection,
+    run_line_crossing_detection,
+    run_polygon_entry_exit_detection,
+)
+from ais_colab.pipeline.lock_passages import run_lock_passages
+
 from ..common import _default_output_path
+
 
 @click.group(name="events")
 def events():
     """Detect vessel events (line crossings, polygon entry/exit) from a segment table."""
-    pass
 
 
 @events.command(name="line-crossings")
@@ -75,6 +81,26 @@ def polygon_entry_exit(input_file, polygons_file, polygon_id_col, merge_gap_minu
     """
     output_file = output_file or _default_output_path(input_file, "-polygon-events.geoparquet")
     run_polygon_entry_exit_detection(input_file, polygons_file, output_file, polygon_id_col, merge_gap_minutes)
+
+
+@events.command(name="lock-passages")
+@click.argument("chamber-events-file", type=click.Path(exists=True, path_type=Path))
+@click.option("--output-file", "-o", type=click.Path(path_type=Path), required=True, help="Output Parquet file.")
+@click.option(
+    "--arrivals-file",
+    type=click.Path(exists=True, path_type=Path),
+    default=None,
+    help="Arrivals at the lock (MMSI, event_time) as Parquet; needed for the waiting times.",
+)
+@click.option("--chamber-col", default="name", show_default=True, help="Column naming the lock chamber.")
+@click.option("--max-wait-s", type=float, default=12 * 3600, show_default=True, help="Ignore earlier arrivals.")
+def lock_passages(chamber_events_file, output_file, arrivals_file, chamber_col, max_wait_s):
+    """
+    Lockages and lock passage times, from the polygon-entry-exit events of lock chambers.
+    """
+    run_lock_passages(
+        chamber_events_file, output_file, arrivals_file=arrivals_file, chamber_col=chamber_col, max_wait_s=max_wait_s
+    )
 
 
 @events.command(name="encounters")

@@ -30,7 +30,7 @@ The two give different averages. To average speeds over a distance, average the 
 | Edge speeds | Network edge, per direction | Travel speed | m/s |
 | Raster | Map cell | Not known | m/s |
 
-Only the cross-section profiles are fully made by this package. The code for the other summaries is not yet in this repository, so their rows in this table were derived by comparing the output files, not by reading the code.
+The cross-section profiles and the [edge travel times](#edge-travel-times) are made by this package. The code for the other summaries, including the edge speeds in this table, is not yet in this repository, so their rows were derived by comparing the output files, not by reading the code. Those edge speeds appear to leave out passages with a stop, so their travel speed does not include waiting.
 
 ## Applications
 
@@ -53,6 +53,25 @@ AIS gives speed over ground. Loading of banks, squat and emissions depend on the
 Draught and mass are needed by several applications. Draught is often not filled in AIS data, and AIS does not contain mass.
 
 Edge and reconstructed speeds contain implausibly high values. Check the distribution before using their mean or upper percentiles.
+
+## Edge travel times
+
+For every network edge and direction, this table splits the travel time into sailing and lying still.
+
+```bash
+ais-colab speed-maps edges node_events.geoparquet --stops-file stops.geoparquet \
+    --edges-file edges.geoparquet -o edge_travel_times.parquet
+```
+
+A passage is two successive node events of a vessel at the two ends of an edge, also if the vessel stopped in between. `direction` is `forward` from `source` to `target` of the edge and `reverse` the other way. The table has one row per edge, direction and vessel group, plus the group `all`. Units and descriptions are stored as field metadata.
+
+`travel_speed` includes the stops, `sailing_speed` does not. Both follow from the mean travel time.
+
+Limitations:
+
+- The mean travel time, and so `travel_speed`, depends strongly on `--max-duration-s` (default 12 hours), because a vessel moored overnight near an edge counts as waiting. On one lock edge the mean for cargo vessels and tankers went from 56 minutes with a limit of 4 hours to 108 minutes with 48 hours. The median travel time (50 minutes) and the sailing time (31 minutes) hardly changed.
+- Speeds on short edges can be implausibly high.
+- A move between two nodes that are not joined by an edge is left out, for example when a node event is missing.
 
 ## Cross-section speed profiles
 
