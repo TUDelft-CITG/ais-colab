@@ -307,6 +307,7 @@ To view the raw data or high-resolution exports:
 - [Behavioral UMAP & Anomaly Detection](https://github.com/TUDelft-CITG/ais-colab/blob/main/docs/behavior_umap.md): Multi-step 10-minute behavioral window extraction, UMAP 0.6+, `fast-hdbscan`/joblib/Dask scaling, precomputed KNN, and time-dependent `AlignedUMAP`.
 - [Inland Vessel Encounter Methodology](https://github.com/TUDelft-CITG/ais-colab/blob/main/docs/encounter_methodology.md): Spatio-temporal encounter detection, stationary ship handling, Frenet-Serret fairway coordinate kinematics, and dynamic time series playback.
 - [Passage Line Crossing Methodology](https://github.com/TUDelft-CITG/ais-colab/blob/main/docs/crossing_methodology.md): Passage gate intersections, lateral bin profiles, and crossing velocities.
+- [Speed Maps](https://github.com/TUDelft-CITG/ais-colab/blob/main/docs/speed_maps.md): Speed map products, starting with cross-section speed profiles.
 - [Design System](https://github.com/TUDelft-CITG/ais-colab/blob/main/docs/design/README.md): Colour tokens (density ramps, vessel groups, encounter types, map features) and typography for maps, figures and dashboards; machine-readable in `docs/design/tokens.json`.
 - **Pipeline Schematic**:
   ![Pipeline Schematic](https://raw.githubusercontent.com/TUDelft-CITG/ais-colab/main/docs/pipeline.svg)
