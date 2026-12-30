@@ -77,3 +77,20 @@ def test_cli_writes_attributes(tmp_path):
     assert result.exit_code == 0, result.output
     schema = pq.read_schema(tmp_path / "out.parquet")
     assert schema.field("travel_speed").metadata[b"units"] == b"m s-1"
+
+
+@pytest.mark.parametrize("change, max_duration_s, message", [
+    ({}, 0, "max_duration_s must be positive"),
+    ({"length_m": 0.0}, 7200, "length_m"),
+    ({"target": "a"}, 7200, "from a node to itself"),
+])
+def test_invalid_input_raises(change, max_duration_s, message):
+    with pytest.raises(ValueError, match=message):
+        edge_passages(node_events(), stops(), edges().assign(**change), max_duration_s=max_duration_s)
+
+
+def test_stop_ending_before_it_starts_raises():
+    inverted = stops().rename(columns={"start_time": "end_time", "end_time": "start_time"})
+
+    with pytest.raises(ValueError, match="before start_time"):
+        edge_passages(node_events(), inverted, edges(), max_duration_s=7200)

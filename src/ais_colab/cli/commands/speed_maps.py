@@ -10,7 +10,6 @@ from ais_colab.pipeline.speed_profiles import run_cross_section_speed_profiles
 @click.group(name="speed-maps")
 def speed_maps():
     """Aggregate vessel events into speed maps."""
-    pass
 
 
 @speed_maps.command(name="cross-section")

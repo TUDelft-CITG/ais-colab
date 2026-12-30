@@ -1,6 +1,7 @@
 import geopandas as gpd
 import pandas as pd
 import pyarrow.parquet as pq
+import pytest
 from click.testing import CliRunner
 from shapely.geometry import MultiPoint
 
@@ -60,3 +61,23 @@ def test_cli_writes_attributes(tmp_path):
     assert result.exit_code == 0, result.output
     schema = pq.read_schema(tmp_path / "out.parquet")
     assert schema.field("lockage_time").metadata[b"units"] == b"s"
+
+
+def test_a_vessel_seen_twice_in_a_lockage_keeps_one_row_per_event():
+    events = chamber_events()
+    again = events.iloc[[0]].assign(entry_time=times(15), exit_time=times(25))
+    arrivals = pd.DataFrame({"MMSI": ["1"], "event_time": times(2)})
+
+    passages = lock_passages(pd.concat([events, again], ignore_index=True), arrivals)
+
+    first = passages[passages["MMSI"] == "1"]
+    assert len(first) == 2
+    assert sorted(first["waiting_time"]) == [13 * 60, 13 * 60]
+
+
+def test_an_exit_without_entry_and_exit_points_raises():
+    events = chamber_events()
+    events.loc[0, "geometry"] = MultiPoint([(4.4, 51.69)])
+
+    with pytest.raises(ValueError, match="MultiPoint"):
+        lock_passages(events)

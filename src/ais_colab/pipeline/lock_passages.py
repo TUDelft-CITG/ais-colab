@@ -9,9 +9,9 @@ from pathlib import Path
 import geopandas as gpd
 import numpy as np
 import pandas as pd
+import shapely
 
-from ais_colab.pipeline.cleaning import to_utc_datetime
-from ais_colab.pipeline.edge_travel_times import _write_with_attributes
+from ais_colab.pipeline.tables import require_columns, utc_nanoseconds, write_with_attributes
 from ais_colab.vector_io import PARQUET_SUFFIXES, read_vector
 
 logger = logging.getLogger(__name__)
@@ -30,25 +30,17 @@ ATTRIBUTES = {
 }
 
 
-def _require(df: pd.DataFrame, columns: list, label: str) -> None:
-    missing = [c for c in columns if c not in df.columns]
-    if missing:
-        raise KeyError(f"{label} is missing required column(s) {missing}. Available: {list(df.columns)}")
-
-
-def _utc(times: pd.Series) -> pd.Series:
-    converted = to_utc_datetime(times).astype("datetime64[ns]")
-    return converted
-
-
 def _transits(chamber_events: gpd.GeoDataFrame, chamber_col: str, min_sailed_m: float) -> pd.DataFrame:
     """The events in which a vessel went through a chamber, with the direction it sailed."""
-    _require(chamber_events, ["MMSI", chamber_col, "entry_time", "exit_time", "geometry"], "chamber_events")
+    require_columns(chamber_events, ["MMSI", chamber_col, "entry_time", "exit_time", "geometry"], "chamber_events")
     if chamber_events.crs is None:
         raise ValueError("chamber_events has no CRS.")
     complete = chamber_events[chamber_events["exit_time"].notna()]
     if complete.empty:
         raise ValueError("No chamber event has both an entry and an exit.")
+    usable = (complete.geom_type == "MultiPoint") & (shapely.get_num_geometries(complete.geometry) >= 2)
+    if not usable.all():
+        raise ValueError(f"{(~usable).sum()} chamber event(s) with an exit lack a MultiPoint of entry and exit point.")
     metric = complete.geometry.to_crs(complete.geometry.estimate_utm_crs())
     first = metric.apply(lambda points: points.geoms[0])
     last = metric.apply(lambda points: points.geoms[-1])
@@ -64,8 +56,8 @@ def _transits(chamber_events: gpd.GeoDataFrame, chamber_col: str, min_sailed_m: 
     transits = pd.DataFrame({
         "MMSI": complete["MMSI"].astype("string").array,
         "chamber": complete[chamber_col].array,
-        "chamber_entry_time": _utc(complete["entry_time"]).array,
-        "chamber_exit_time": _utc(complete["exit_time"]).array,
+        "chamber_entry_time": utc_nanoseconds(complete["entry_time"]).array,
+        "chamber_exit_time": utc_nanoseconds(complete["exit_time"]).array,
         "sailing_direction": np.degrees(np.arctan2(east, north)) % 360,
     })[through]
     return transits.sort_values(["chamber", "chamber_entry_time"], ignore_index=True)
@@ -91,10 +83,10 @@ def _add_lockages(transits: pd.DataFrame) -> pd.DataFrame:
 
 def _add_waiting(transits: pd.DataFrame, arrivals: pd.DataFrame, max_wait_s: float) -> pd.DataFrame:
     """Wachttijd, overligtijd and passeertijd for the transits with a known arrival."""
-    _require(arrivals, ARRIVAL_COLUMNS, "arrivals")
+    require_columns(arrivals, ARRIVAL_COLUMNS, "arrivals")
     arrivals = pd.DataFrame({
         "MMSI": arrivals["MMSI"].astype("string").array,
-        "arrival_time": _utc(arrivals["event_time"]).array,
+        "arrival_time": utc_nanoseconds(arrivals["event_time"]).array,
     }).dropna().sort_values("arrival_time")
     transits = pd.merge_asof(
         transits.sort_values("chamber_entry_time"),
@@ -109,20 +101,18 @@ def _add_waiting(transits: pd.DataFrame, arrivals: pd.DataFrame, max_wait_s: flo
     # The first lockage in the same chamber and direction that started after the vessel arrived.
     starts = transits[["chamber", "way", "lockage_start_time"]].drop_duplicates().sort_values("lockage_start_time")
     starts = starts.rename(columns={"lockage_start_time": "first_start_time"})
+    # A vessel can be in a lockage twice, so results are matched back on the row.
+    transits = transits.reset_index(drop=True)
     known = transits[transits["arrival_time"].notna()].sort_values("arrival_time")
     first = pd.merge_asof(
-        known[["MMSI", "lockage_id", "chamber", "way", "arrival_time"]],
+        known[["chamber", "way", "arrival_time"]].assign(row=known.index),
         starts,
         left_on="arrival_time",
         right_on="first_start_time",
         by=["chamber", "way"],
         direction="forward",
     )
-    transits = transits.merge(
-        first[["MMSI", "lockage_id", "arrival_time", "first_start_time"]],
-        on=["MMSI", "lockage_id", "arrival_time"],
-        how="left",
-    )
+    transits["first_start_time"] = first.set_index("row")["first_start_time"]
     since_arrival = transits["arrival_time"]
     transits["waiting_time"] = (transits["first_start_time"] - since_arrival).dt.total_seconds()
     left_behind = transits["lockage_start_time"] - transits["first_start_time"]
@@ -177,4 +167,4 @@ def run_lock_passages(
         arrivals = pd.read_parquet(arrivals_file, columns=ARRIVAL_COLUMNS)
     passages = lock_passages(chamber_events, arrivals, chamber_col=chamber_col, max_wait_s=max_wait_s)
     logger.info(f"Saving {len(passages):,} lock passages to {output_file}...")
-    _write_with_attributes(passages, output_file, ATTRIBUTES)
+    write_with_attributes(passages, output_file, ATTRIBUTES)

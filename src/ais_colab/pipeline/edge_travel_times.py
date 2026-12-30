@@ -6,11 +6,10 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-import pyarrow as pa
 import pyarrow.parquet as pq
 
-from ais_colab.pipeline.cleaning import to_utc_datetime
 from ais_colab.pipeline.speed_profiles import ALL_GROUPS, STOP_COLUMNS
+from ais_colab.pipeline.tables import require_columns, utc_nanoseconds, write_with_attributes
 from ais_colab.vector_io import PARQUET_SUFFIXES, read_table, read_vector
 
 logger = logging.getLogger(__name__)
@@ -43,25 +42,12 @@ ATTRIBUTES = {
 }
 
 
-def _require(df: pd.DataFrame, columns: list, label: str) -> None:
-    missing = [c for c in columns if c not in df.columns]
-    if missing:
-        raise KeyError(f"{label} is missing required column(s) {missing}. Available: {list(df.columns)}")
-    if df[columns].isna().any().any():
-        raise ValueError(f"{label} has missing values in {columns}.")
-
-
-def _utc(times: pd.Series) -> pd.Series:
-    converted = to_utc_datetime(times).astype("datetime64[ns]")
-    return converted
-
-
 def _merged_stops(stops: pd.DataFrame) -> pd.DataFrame:
     """Non-overlapping stops per vessel, with the time stopped before each of them."""
     stops = pd.DataFrame({
         "MMSI": stops["MMSI"],
-        "start": _utc(stops["start_time"]),
-        "end": _utc(stops["end_time"]),
+        "start": utc_nanoseconds(stops["start_time"]),
+        "end": utc_nanoseconds(stops["end_time"]),
     }).sort_values(["MMSI", "start"])
     inverted = int((stops["end"] < stops["start"]).sum())
     if inverted:
@@ -94,11 +80,19 @@ def edge_passages(
     Pairs of nodes that are not joined by an edge, and passages longer than
     max_duration_s, are left out.
     """
-    _require(node_events, NODE_EVENT_COLUMNS, "node_events")
-    _require(stops, STOP_COLUMNS, "stops")
-    _require(edges, EDGE_COLUMNS, "edges")
+    require_columns(node_events, NODE_EVENT_COLUMNS, "node_events", complete=True)
+    require_columns(stops, STOP_COLUMNS, "stops", complete=True)
+    require_columns(edges, EDGE_COLUMNS, "edges", complete=True)
+
+    if not max_duration_s > 0:
+        raise ValueError(f"max_duration_s must be positive, got {max_duration_s}.")
 
     edges = edges[EDGE_COLUMNS].drop_duplicates()
+    if not (edges["length_m"] > 0).all():
+        raise ValueError("edges has a length_m that is not positive.")
+    loops = int((edges["source"] == edges["target"]).sum())
+    if loops:
+        raise ValueError(f"edges has {loops} edge(s) from a node to itself.")
     both_ways = pd.concat([
         edges.assign(from_node=edges["source"], to_node=edges["target"], direction="forward"),
         edges.assign(from_node=edges["target"], to_node=edges["source"], direction="reverse"),
@@ -113,7 +107,7 @@ def edge_passages(
     events = pd.DataFrame({
         "MMSI": vessel,
         "from_node": node,
-        "start_time": _utc(node_events["event_time"]).to_numpy(),
+        "start_time": utc_nanoseconds(node_events["event_time"]).to_numpy(),
         "VesselGroup": node_events["VesselGroup"].astype("category").array,
     }).sort_values(["MMSI", "start_time"], ignore_index=True)
     following = events.groupby("MMSI")[["from_node", "start_time"]].shift(-1)
@@ -186,15 +180,6 @@ def summarize_edge_passages(passages: pd.DataFrame) -> pd.DataFrame:
     return table
 
 
-def _write_with_attributes(table: pd.DataFrame, path: Path, attributes: dict) -> None:
-    """Write Parquet with the variable attributes as field metadata."""
-    arrow = pa.Table.from_pandas(table, preserve_index=False)
-    fields = [field.with_metadata(attributes.get(field.name, {})) for field in arrow.schema]
-    arrow = arrow.cast(pa.schema(fields, metadata=arrow.schema.metadata))
-    path.parent.mkdir(parents=True, exist_ok=True)
-    pq.write_table(arrow, path)
-
-
 def run_edge_travel_times(
     node_events_file: Path,
     stops_file: Path,
@@ -217,4 +202,4 @@ def run_edge_travel_times(
     passages = edge_passages(node_events, stops, edges, max_duration_s)
     table = summarize_edge_passages(passages)
     logger.info(f"Saving {len(table):,} rows to {output_file}...")
-    _write_with_attributes(table, output_file, ATTRIBUTES)
+    write_with_attributes(table, output_file, ATTRIBUTES)

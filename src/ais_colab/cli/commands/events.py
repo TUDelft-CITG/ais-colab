@@ -3,14 +3,19 @@ from pathlib import Path
 
 import click
 
-from ais_colab.pipeline.events import run_encounter_detection, run_line_crossing_detection, run_polygon_entry_exit_detection
+from ais_colab.pipeline.events import (
+    run_encounter_detection,
+    run_line_crossing_detection,
+    run_polygon_entry_exit_detection,
+)
 from ais_colab.pipeline.lock_passages import run_lock_passages
+
 from ..common import _default_output_path
+
 
 @click.group(name="events")
 def events():
     """Detect vessel events (line crossings, polygon entry/exit) from a segment table."""
-    pass
 
 
 @events.command(name="line-crossings")
