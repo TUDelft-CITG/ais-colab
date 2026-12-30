@@ -88,3 +88,42 @@ def test_cli_writes_geopackage(tmp_path):
 
     assert result.exit_code == 0, result.output
     assert gpd.read_file(tmp_path / "profiles.gpkg").crs.to_epsg() == 32631
+
+
+def test_stop_ending_before_it_starts_raises():
+    stops = pd.DataFrame({
+        "MMSI": ["1"],
+        "start_time": pd.to_datetime(["2026-01-02"]),
+        "end_time": pd.to_datetime(["2026-01-01"]),
+    })
+
+    with pytest.raises(ValueError, match="before start_time"):
+        cross_section_speed_profiles(events(), passage_lines(), stops=stops)
+
+
+def test_loc_fraction_outside_the_line_raises_but_rounding_noise_does_not():
+    with pytest.raises(ValueError, match="outside 0 to 1"):
+        cross_section_speed_profiles(events().assign(loc_fraction=-0.5), passage_lines())
+
+    result = cross_section_speed_profiles(events().assign(loc_fraction=-1e-12), passage_lines())
+
+    assert set(result["bin_start_m"]) == {0.0}
+
+
+def test_cli_reads_stops_from_plain_parquet(tmp_path):
+    events().to_parquet(tmp_path / "events.parquet")
+    passage_lines().to_file(tmp_path / "lines.geojson", driver="GeoJSON")
+    pd.DataFrame({
+        "MMSI": ["3"],
+        "start_time": pd.to_datetime(["2026-01-04"]),
+        "end_time": pd.to_datetime(["2026-01-05"]),
+    }).to_parquet(tmp_path / "stops.parquet")
+
+    result = CliRunner().invoke(cli, [
+        "speed-maps", "cross-section", str(tmp_path / "events.parquet"),
+        "--passage-file", str(tmp_path / "lines.geojson"), "--stops-file", str(tmp_path / "stops.parquet"),
+        "-o", str(tmp_path / "profiles.gpkg"),
+    ])
+
+    assert result.exit_code == 0, result.output
+    assert set(gpd.read_file(tmp_path / "profiles.gpkg")["direction"]) == {"up"}

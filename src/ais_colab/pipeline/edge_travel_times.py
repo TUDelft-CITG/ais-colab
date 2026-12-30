@@ -11,7 +11,7 @@ import pyarrow.parquet as pq
 
 from ais_colab.pipeline.cleaning import to_utc_datetime
 from ais_colab.pipeline.speed_profiles import ALL_GROUPS, STOP_COLUMNS
-from ais_colab.vector_io import PARQUET_SUFFIXES, read_vector
+from ais_colab.vector_io import PARQUET_SUFFIXES, read_table, read_vector
 
 logger = logging.getLogger(__name__)
 
@@ -63,6 +63,9 @@ def _merged_stops(stops: pd.DataFrame) -> pd.DataFrame:
         "start": _utc(stops["start_time"]),
         "end": _utc(stops["end_time"]),
     }).sort_values(["MMSI", "start"])
+    inverted = int((stops["end"] < stops["start"]).sum())
+    if inverted:
+        raise ValueError(f"stops has {inverted} row(s) with end_time before start_time.")
     latest_end = stops.groupby("MMSI")["end"].cummax()
     new_stop = ~(stops["start"] <= latest_end.groupby(stops["MMSI"]).shift())
     merged = stops.groupby(new_stop.cumsum()).agg(MMSI=("MMSI", "first"), start=("start", "first"), end=("end", "max"))
@@ -207,7 +210,7 @@ def run_edge_travel_times(
         node_events_file, columns=NODE_EVENT_COLUMNS, read_dictionary=["MMSI", "node_id", "VesselGroup"]
     ).to_pandas()
     logger.info(f"Loading stops from {stops_file}...")
-    stops = pd.read_parquet(stops_file, columns=STOP_COLUMNS)
+    stops = read_table(stops_file, STOP_COLUMNS)
     logger.info(f"Loading edges from {edges_file}...")
     edges = read_vector(edges_file)
 

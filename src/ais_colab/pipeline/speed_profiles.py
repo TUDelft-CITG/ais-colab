@@ -13,13 +13,15 @@ import pandas as pd
 from shapely.ops import substring
 
 from ais_colab.pipeline.cleaning import to_utc_datetime
-from ais_colab.vector_io import GPKG_SUFFIXES, PARQUET_SUFFIXES, read_vector, write_vector
+from ais_colab.vector_io import GPKG_SUFFIXES, PARQUET_SUFFIXES, read_table, read_vector, write_vector
 
 logger = logging.getLogger(__name__)
 
 # Lower edges of the classes in `speed_counts`, in knots; the last class is open-ended.
 SPEED_CLASS_EDGES_KNOT = np.arange(0.0, 21.0, 1.0)
 ALL_GROUPS = "all"
+# Rounding noise allowed in loc_fraction, which runs from 0 to 1 along the line.
+LOC_TOLERANCE = 1e-9
 STOP_COLUMNS = ["MMSI", "start_time", "end_time"]
 EVENT_COLUMNS = ["PassageId", "direction", "loc_fraction", "sog", "MMSI", "VesselGroup", "event_time"]
 _KEYS = ["PassageId", "direction", "bin", "vessel_group"]
@@ -58,6 +60,9 @@ def _during_stop(events: pd.DataFrame, stops: pd.DataFrame) -> np.ndarray:
         start_time=to_utc_datetime(stops["start_time"]).astype("datetime64[ns]"),
         end_time=to_utc_datetime(stops["end_time"]).astype("datetime64[ns]"),
     ).sort_values("start_time")
+    inverted = int((stops["end_time"] < stops["start_time"]).sum())
+    if inverted:
+        raise ValueError(f"stops has {inverted} row(s) with end_time before start_time.")
     # The latest end of any stop started so far, so that overlapping stops are covered.
     stops["end_time"] = stops.groupby("MMSI")["end_time"].cummax()
 
@@ -128,6 +133,9 @@ def cross_section_speed_profiles(
         raise ValueError(f"events has missing values in {incomplete}.")
     if (events["sog"] < 0).any():
         raise ValueError("events has negative sog values.")
+    outside = int((~events["loc_fraction"].between(-LOC_TOLERANCE, 1 + LOC_TOLERANCE)).sum())
+    if outside:
+        raise ValueError(f"events has {outside} loc_fraction value(s) outside 0 to 1.")
 
     period_start, period_end = events["event_time"].min(), events["event_time"].max()
     if stops is not None:
@@ -143,7 +151,7 @@ def cross_section_speed_profiles(
     events = events[EVENT_COLUMNS].assign(
         speed=events["sog"],
         # A crossing at the very end of a line belongs to the last bin.
-        bin=np.minimum(np.floor(events["loc_fraction"] * length / bin_width_m), last_bin).astype(int),
+        bin=np.clip(np.floor(events["loc_fraction"] * length / bin_width_m), 0, last_bin).astype(int),
         vessel_group=events["VesselGroup"],
     )
     table = pd.concat(
@@ -174,15 +182,12 @@ def run_cross_section_speed_profiles(
         raise ValueError(f"Output must be GeoPackage or GeoParquet (the CRS is metric), got {output_file.name}.")
 
     logger.info(f"Loading line-crossing events from {events_file}...")
-    if events_file.suffix.lower() in PARQUET_SUFFIXES:
-        events = pd.read_parquet(events_file, columns=EVENT_COLUMNS)
-    else:
-        events = read_vector(events_file)
+    events = read_table(events_file, EVENT_COLUMNS)
 
     stops = None
     if stops_file is not None:
         logger.info(f"Loading stops from {stops_file}...")
-        stops = read_vector(stops_file)
+        stops = read_table(stops_file, STOP_COLUMNS)
 
     logger.info(f"Loading passage lines from {passage_file}...")
     profiles = cross_section_speed_profiles(
